@@ -22,6 +22,9 @@ RUN npm ci
 # Copy source code
 COPY . .
 
+RUN chmod +x ./node_modules/.bin/prisma
+RUN chmod +x node_modules/.bin/next
+
 # Build the application
 RUN npm run build
 
