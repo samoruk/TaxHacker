@@ -36,7 +36,7 @@ export async function analyzeFileAction(
     return { success: false, error: "OpenAI API key is not set" }
   }
 
-  if (!config.selfHosted.isEnabled && user.tokenBalance < 0) {
+  if (!config.selfHosted.isEnabled && (user.tokenBalance ?? 0) < 0) {
     return { success: false, error: "You used all your AI tokens, please upgrade your account" }
   }
 

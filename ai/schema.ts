@@ -28,7 +28,7 @@ export const fieldsToJsonSchema = (fields: Field[]) => {
     properties: fieldsWithPrompt.reduce((acc, field) => {
       acc[field.code] = { type: field.type, description: field.llm_prompt || "" }
       return acc
-    }, {} as Record<string, { type: string; description: string }>),
+    }, {} as Record<string, { type: string; description: string }| { type: Record<string, { type: string; description: string }>[]; description: string }>),
     required: fieldsWithPrompt.map((field) => field.code),
     additionalProperties: false,
   }

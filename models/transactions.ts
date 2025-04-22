@@ -111,7 +111,7 @@ export const createTransaction = async (userId: string, data: TransactionData): 
   const { standard, extra } = await splitTransactionDataExtraFields(data, userId)
 
   const items = data.items as any[] || []
-  console.log("Items", JSON.stringify(items))
+  console.log("createTransaction - transactionItems", JSON.stringify(items))
   const transactionItems = items.map((item) =>  ({name: item.name, description: item.description, subCategory: item.subCategory, quantity: item.quantity, unit: item.unit, unitPrice: item.unitPrice, total: item.total}))
 
   return await prisma.transaction.create({
@@ -132,6 +132,9 @@ export const createTransaction = async (userId: string, data: TransactionData): 
 export const updateTransaction = async (id: string, userId: string, data: TransactionData): Promise<Transaction> => {
   const { standard, extra } = await splitTransactionDataExtraFields(data, userId)
   const items = data.items as any[] || []
+
+  console.log("updateTransaction - transactionItems", JSON.stringify(items))
+  const transactionItems = items.map((item) =>  ({name: item.name, description: item.description, subCategory: item.subCategory, quantity: item.quantity, unit: item.unit, unitPrice: item.unitPrice, total: item.total}))
   
   // First delete existing items (if any), then create new ones
   await prisma.transactionItem.deleteMany({
@@ -144,7 +147,7 @@ export const updateTransaction = async (id: string, userId: string, data: Transa
       ...standard,
       extra: extra,
       items: {
-        create: items,
+        create: transactionItems,
       },
     },
     include: {

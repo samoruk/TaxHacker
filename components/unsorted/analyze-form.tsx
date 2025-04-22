@@ -101,7 +101,7 @@ export default function AnalyzeForm({
       setAnalyzeStep("Analyzing...")
       const results = await analyzeFileAction(file, settings, fields, categories, projects)
 
-      //console.log("Analysis results:", results?.data?.items)
+      console.log("Analysis results:", results)
 
       if (!results.success) {
         setAnalyzeError(results.error ? results.error : "Something went wrong...")
@@ -111,7 +111,7 @@ export default function AnalyzeForm({
             ([_, value]) => value !== null && value !== undefined && value !== ""
           )
         )
-        nonEmptyFields["items"] = JSON.stringify(results.data?.items || [])
+        nonEmptyFields["items"] = JSON.stringify(results.data?.output.items || [])
         console.log("Non-empty fields:", nonEmptyFields)
         setFormData({ ...formData, ...nonEmptyFields })
       }
