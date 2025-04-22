@@ -30,6 +30,9 @@ export default async function UnsortedPage() {
   const fields = await getFields(user.id)
   const settings = await getSettings(user.id)
 
+  const currenciesToUse =['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY', 'CNY', 'NZD'] // Add more currencies as needed
+  const shortCurrencies = currencies.filter((currency) => currenciesToUse.includes(currency.code))
+
   return (
     <>
       <header className="flex items-center justify-between">

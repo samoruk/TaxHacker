@@ -11,10 +11,10 @@ services:
       - UPLOAD_PATH=/app/data/uploads
       - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/taxhacker
     volumes:
-      - ./data:/app/data
+      - data:/app/data:Z
     restart: unless-stopped
     logging:
-      driver: "local"
+      driver: "journald"
       options:
         max-size: "100M"
         max-file: "3"
@@ -26,12 +26,15 @@ services:
       - POSTGRES_PASSWORD=postgres
       - POSTGRES_DB=taxhacker
     volumes:
-      - ./pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data:Z
     restart: unless-stopped
     ports:
       - "5432:5432"
     logging:
-      driver: "local"
+      driver: "journald"
       options:
         max-size: "100M"
         max-file: "3"
+volumes:
+  pgdata:
+  data:

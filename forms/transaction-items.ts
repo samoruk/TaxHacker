@@ -5,15 +5,17 @@ export const transactionItemFormSchema = z.object({
   description: z.string().max(256).optional(),
   subCategory: z.string().max(128).optional(),
   quantity: z
-    .string()
+    //.string()
+    .number()
     .transform((val) => {
-      const num = parseFloat(val)
-      if (isNaN(num)) {
+      //const num = parseFloat(val)
+      if (isNaN(val)) {
         throw new z.ZodError([{ message: "Invalid quantity", path: ["quantity"], code: z.ZodIssueCode.custom }])
       }
-      return num
+      return val
     })
-    .default("1"),
+    .default(1)
+    .optional(),
   unit: z.string().max(50).optional(),
   unitPrice: z
     .string()
