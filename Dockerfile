@@ -3,7 +3,7 @@ FROM node:23-slim AS base
 # Default environment variables
 ENV PORT=7331
 ENV NODE_ENV=production
-ENV DATABASE_URL=postgresql://postgres:postgres@localhost:5432/taxhacker
+#ENV DATABASE_URL=postgresql://postgres:postgres@localhost:5432/taxhacker
 
 # Build stage
 FROM base AS builder
@@ -33,7 +33,7 @@ RUN npm run build
 FROM base
 
 # Install required system dependencies
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     ghostscript \
     graphicsmagick \
     openssl \
@@ -44,7 +44,8 @@ RUN apt-get update && apt-get install -y \
 WORKDIR /app
 
 # Create upload directory and set permissions
-RUN mkdir -p /app/upload
+# Create directory for uploads
+RUN mkdir -p /app/upload /app/data
 
 # Copy built assets from builder
 COPY --from=builder /app/node_modules ./node_modules
@@ -55,13 +56,10 @@ COPY --from=builder /app/public ./public
 COPY --from=builder /app/next.config.ts ./
 
 # Copy and set up entrypoint script
-#COPY docker-entrypoint.sh /usr/local/bin/
-#RUN chmod +x /usr/local/bin/docker-entrypoint.sh
-
-# Create directory for uploads
-RUN mkdir -p /app/data
+COPY docker-entrypoint.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 7331
 
-#ENTRYPOINT ["docker-entrypoint.sh"]
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["npm", "start"]

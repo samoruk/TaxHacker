@@ -1,6 +1,7 @@
 services:
   app:
-    image: taxhacker-memods:latest
+    #image: taxhacker-memods:latest
+    image: docker.io/library/taxhacker-app@sha256:1c9a484c50e558e26a7ef8c5485dcd7af39fc29639e46ae668f4da123d330ccb
     ports:
       - "7331:7331"
     environment:
@@ -9,7 +10,7 @@ services:
       - UPLOAD_PATH=/app/data/uploads
       - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/taxhacker
     volumes:
-      - ./data:/app/data
+      - data:/app/data:Z
     restart: unless-stopped
     depends_on:
       - postgres
@@ -38,3 +39,5 @@ services:
   
 volumes:
   pgdata:
+  data:
+  
