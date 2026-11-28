@@ -21,7 +21,10 @@ export function TransactionSearchAndFilters({
 }) {
   const [filters, setFilters] = useTransactionFilters()
 
-  const handleFilterChange = (name: keyof TransactionFilters, value: any) => {
+  const handleFilterChange = (
+    name: keyof TransactionFilters,
+    value: TransactionFilters[keyof TransactionFilters] | Date
+  ) => {
     setFilters((prev) => ({
       ...prev,
       [name]: value,

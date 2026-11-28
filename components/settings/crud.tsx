@@ -23,7 +23,9 @@ interface CrudProps<T> {
   onEdit?: (id: string, data: Partial<T>) => Promise<{ success: boolean; error?: string }>
 }
 
-export function CrudTable<T extends { [key: string]: any }>({ items, columns, onDelete, onAdd, onEdit }: CrudProps<T>) {
+type CrudRow = { id: string; code: string; isDeletable?: boolean }
+
+export function CrudTable<T extends CrudRow>({ items, columns, onDelete, onAdd, onEdit }: CrudProps<T>) {
   const [isAdding, setIsAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [newItem, setNewItem] = useState<Partial<T>>(itemDefaults(columns))
@@ -34,7 +36,7 @@ export function CrudTable<T extends { [key: string]: any }>({ items, columns, on
     if (column.type === "checkbox") {
       return item[column.key] ? <Check /> : ""
     }
-    return item[column.key]
+    return cellText(item[column.key])
   }
 
   const EditFormCell = (item: T, column: CrudColumn<T>) => {
@@ -42,7 +44,7 @@ export function CrudTable<T extends { [key: string]: any }>({ items, columns, on
       return (
         <input
           type="checkbox"
-          checked={editingItem[column.key]}
+          checked={editingItem[column.key] as boolean | undefined}
           onChange={(e) =>
             setEditingItem({
               ...editingItem,
@@ -54,7 +56,7 @@ export function CrudTable<T extends { [key: string]: any }>({ items, columns, on
     } else if (column.type === "select") {
       return (
         <select
-          value={editingItem[column.key]}
+          value={editingItem[column.key] as string | undefined}
           className="p-2 rounded-md border bg-transparent"
           onChange={(e) =>
             setEditingItem({
@@ -75,7 +77,7 @@ export function CrudTable<T extends { [key: string]: any }>({ items, columns, on
     return (
       <Input
         type="text"
-        value={editingItem[column.key] || ""}
+        value={(editingItem[column.key] as string | number | undefined) || ""}
         onChange={(e) =>
           setEditingItem({
             ...editingItem,
@@ -270,6 +272,10 @@ export function CrudTable<T extends { [key: string]: any }>({ items, columns, on
     </div>
   )
 }
+function cellText(value: unknown): React.ReactNode {
+  return typeof value === "string" || typeof value === "number" ? value : null
+}
+
 function itemDefaults<T>(columns: CrudColumn<T>[]) {
   return columns.reduce((acc, column) => {
     acc[column.key] = column.defaultValue as T[keyof T]
