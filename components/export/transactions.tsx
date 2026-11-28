@@ -20,7 +20,7 @@ import { formatDate } from "date-fns"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 
-const deselectedFields = ["files", "text"]
+const deselectedFields = ["files", "text", "items"]
 
 export function ExportTransactionsDialog({
   fields,
@@ -40,19 +40,27 @@ export function ExportTransactionsDialog({
   )
   const [includeAttachments, setIncludeAttachments] = useState(true)
 
+  const filterParams = () => ({
+    search: exportFilters?.search || "",
+    dateFrom: exportFilters?.dateFrom || "",
+    dateTo: exportFilters?.dateTo || "",
+    ordering: exportFilters?.ordering || "",
+    categoryCode: exportFilters?.categoryCode || "",
+    projectCode: exportFilters?.projectCode || "",
+  })
+
   const handleSubmit = () => {
     router.push(
       `/export/transactions?${new URLSearchParams({
-        search: exportFilters?.search || "",
-        dateFrom: exportFilters?.dateFrom || "",
-        dateTo: exportFilters?.dateTo || "",
-        ordering: exportFilters?.ordering || "",
-        categoryCode: exportFilters?.categoryCode || "",
-        projectCode: exportFilters?.projectCode || "",
+        ...filterParams(),
         fields: exportFields.join(","),
         includeAttachments: includeAttachments.toString(),
       }).toString()}`
     )
+  }
+
+  const handleExportItems = () => {
+    router.push(`/export/items?${new URLSearchParams(filterParams()).toString()}`)
   }
 
   return (
@@ -154,7 +162,10 @@ export function ExportTransactionsDialog({
             </label>
           </div>
         </div>
-        <DialogFooter className="sm:justify-end">
+        <DialogFooter className="gap-2 sm:justify-end">
+          <Button type="button" variant="outline" onClick={handleExportItems}>
+            Export line items (CSV)
+          </Button>
           <Button type="button" onClick={handleSubmit}>
             Export Transactions
           </Button>

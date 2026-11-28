@@ -1,5 +1,6 @@
 import { getCurrentUser } from "@/lib/auth"
 import { fileExists, fullPathForFile } from "@/lib/files"
+import { toCsvValue } from "@/lib/transactions/extra-values"
 import { EXPORT_AND_IMPORT_FIELD_MAP, ExportFields, ExportFilters } from "@/models/export_and_import"
 import { getFields } from "@/models/fields"
 import { getFilesByTransactionId } from "@/models/files"
@@ -50,9 +51,9 @@ export async function GET(request: Request) {
         // Check if the field has a special export rules
         const exportFieldSettings = EXPORT_AND_IMPORT_FIELD_MAP[field.code]
         if (exportFieldSettings && exportFieldSettings.export) {
-          row[field.code] = await exportFieldSettings.export(user.id, value)
+          row[field.code] = toCsvValue(await exportFieldSettings.export(user.id, value))
         } else {
-          row[field.code] = value
+          row[field.code] = toCsvValue(value)
         }
       }
 
