@@ -1,7 +1,9 @@
 services:
   app:
-    #image: taxhacker-memods:latest
-    image: docker.io/library/taxhacker-app@sha256:1c9a484c50e558e26a7ef8c5485dcd7af39fc29639e46ae668f4da123d330ccb
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: localhost/taxhacker-memods:latest
     ports:
       - "7331:7331"
     environment:
@@ -10,34 +12,45 @@ services:
       - UPLOAD_PATH=/app/data/uploads
       - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/taxhacker
     volumes:
-      - data:/app/data:Z
+      # bind mount, not a named volume: uploads must survive the podman machine being recreated
+      - ./data:/app/data
     restart: unless-stopped
     depends_on:
       - postgres
-    logging:
-      driver: "journald"
-      options:
-        max-size: "100M"
-        max-file: "3"
 
   postgres:
-    image: postgres:17-alpine
+    image: docker.io/library/postgres:17-alpine
     environment:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=postgres
       - POSTGRES_DB=taxhacker
     volumes:
-      - pgdata:/var/lib/postgresql/data:Z
+      # named volume because postgres cannot chown/chmod its data dir on a windows bind mount; db-backup covers it
+      - pgdata:/var/lib/postgresql/data
     restart: unless-stopped
     ports:
-      - "5432:5432"
-    logging:
-      driver: "journald"
-      options:
-        max-size: "100M"
-        max-file: "3"
-  
+      - "127.0.0.1:5432:5432"
+
+  db-backup:
+    image: docker.io/library/postgres:17-alpine
+    environment:
+      - PGPASSWORD=postgres
+    volumes:
+      - ./data/backups:/backups
+    command:
+      - sh
+      - -c
+      - |
+        until pg_isready -h postgres -U postgres; do sleep 5; done
+        while true; do
+          f=/backups/taxhacker-$$(date +%Y%m%d-%H%M).dump
+          pg_dump -h postgres -U postgres -Fc taxhacker > "$$f.tmp" && mv "$$f.tmp" "$$f" || rm -f "$$f.tmp"
+          find /backups -maxdepth 1 -type f \( -name 'taxhacker-[0-9]*-[0-9]*.dump' -o -name 'taxhacker-[0-9]*-[0-9]*.dump.tmp' \) -mtime +30 -delete
+          sleep 86400
+        done
+    restart: unless-stopped
+    depends_on:
+      - postgres
+
 volumes:
   pgdata:
-  data:
-  

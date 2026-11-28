@@ -26,8 +26,8 @@ COPY . .
 RUN chmod +x ./node_modules/.bin/prisma
 RUN chmod +x node_modules/.bin/next
 
-# Build the application
-RUN npm run build
+# migrations run at container start (entrypoint); there is no database during the image build
+RUN npx prisma generate && npx next build
 
 # Production stage
 FROM base
