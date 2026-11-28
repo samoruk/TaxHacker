@@ -1,4 +1,5 @@
 import { ExportTransactionsDialog } from "@/components/export/transactions"
+import { TakePhotoButton } from "@/components/files/take-photo-button"
 import { UploadButton } from "@/components/files/upload-button"
 import { TransactionSearchAndFilters } from "@/components/transactions/filters"
 import { TransactionList } from "@/components/transactions/list"
@@ -63,7 +64,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       <TransactionSearchAndFilters categories={categories} projects={projects} fields={fields} />
 
       <main>
-        <TransactionList transactions={transactions} fields={fields} />
+        <TransactionList transactions={transactions} fields={fields} categories={categories} projects={projects} />
 
         {total > TRANSACTIONS_PER_PAGE && <Pagination totalItems={total} itemsPerPage={TRANSACTIONS_PER_PAGE} />}
 
@@ -72,10 +73,11 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
             <p className="text-muted-foreground">
               You don&apos;t seem to have any transactions yet. Let&apos;s start and create the first one!
             </p>
-            <div className="flex flex-row gap-5 mt-8">
+            <div className="flex flex-row flex-wrap items-start justify-center gap-5 mt-8">
               <UploadButton>
                 <Upload /> Analyze New Invoice
               </UploadButton>
+              <TakePhotoButton className="md:hidden" />
               <NewTransactionDialog>
                 <Button variant="outline">
                   <Plus />

@@ -1,6 +1,7 @@
 import { getLLMConfig } from "@/ai/llm-config"
 import { llmProviderName } from "@/ai/llm-defaults"
 import { FilePreview } from "@/components/files/preview"
+import { TakePhotoButton } from "@/components/files/take-photo-button"
 import { UploadButton } from "@/components/files/upload-button"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -57,7 +58,11 @@ export default async function UnsortedPage() {
     <AnalyzeQueueProvider fileIds={files.map((file) => file.id)} analyzedFileIds={[...storedAnalyses.keys()]}>
       <header className="flex items-center justify-between">
         <h2 className="text-3xl font-bold tracking-tight">You have {files.length} unsorted files</h2>
-        {files.length > 0 && <AnalyzeAllButton />}
+        <div className="flex items-start gap-2">
+          {/* in the header, not the empty state, so the "Take another?" status survives the list re-render */}
+          <TakePhotoButton className="md:hidden" />
+          {files.length > 0 && <AnalyzeAllButton />}
+        </div>
       </header>
 
       {config.selfHosted.isEnabled && !llmConfig.apiKey && (
