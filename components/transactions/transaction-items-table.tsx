@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { TransactionItemFormValues } from "@/forms/transaction-items"
+import { formatPack, pricePerBaseUnit } from "@/lib/items/parse"
 import {  formatCurrency } from "@/lib/utils"
 import { useState } from "react"
 
@@ -20,7 +21,17 @@ function formatItemAmount(cents: number, currencyCode?: string | null): string {
   }
 }
 
-export const TransactionItems2 = ({ items, currencyCode }: TransactionItems2Props) => {
+function formatPerUnit(item: TransactionItemFormValues, currencyCode?: string | null): string {
+  const price = pricePerBaseUnit({
+    total: item.total,
+    quantity: item.quantity,
+    packSize: item.packSize,
+    packUnit: item.packUnit,
+  })
+  return price ? `${formatItemAmount(price.cents, currencyCode)} / ${price.per}` : "-"
+}
+
+export const TransactionItems2 =({ items, currencyCode }: TransactionItems2Props) => {
   const [showAddItem, setShowAddItem] = useState(false)
 
   return (
@@ -51,6 +62,8 @@ export const TransactionItems2 = ({ items, currencyCode }: TransactionItems2Prop
                 <TableHead>Unit</TableHead>
                 <TableHead>Unit Price</TableHead>
                 <TableHead>Total</TableHead>
+                <TableHead>Pack</TableHead>
+                <TableHead>Price per unit</TableHead>
                 <TableHead className="w-8"></TableHead>
               </TableRow>
             </TableHeader>
@@ -60,6 +73,9 @@ export const TransactionItems2 = ({ items, currencyCode }: TransactionItems2Prop
                   <TableCell>
                     <div>
                       <div>{field.name}</div>
+                      {field.productName && field.productName !== field.name && (
+                        <div className="text-xs text-gray-500">{field.productName}</div>
+                      )}
                       {field.description && (
                         <div className="text-xs text-gray-500">{field.description}</div>
                       )}
@@ -78,7 +94,9 @@ export const TransactionItems2 = ({ items, currencyCode }: TransactionItems2Prop
                       ? formatItemAmount(field.total, currencyCode)
                       : "-"}
                   </TableCell>
-                  
+                  <TableCell>{formatPack(field.packSize, field.packUnit) ?? "-"}</TableCell>
+                  <TableCell>{formatPerUnit(field, currencyCode)}</TableCell>
+
                 </TableRow>
               ))}
             </TableBody>

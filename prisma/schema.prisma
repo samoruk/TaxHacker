@@ -144,17 +144,19 @@ model Field {
 }
 
 model File {
-  id         String   @id @default(uuid()) @db.Uuid
-  userId     String   @map("user_id") @db.Uuid
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  filename   String
-  path       String
-  mimetype   String
-  metadata   Json?
-  analysis   Json?    @map("analysis")
-  isReviewed Boolean  @default(false) @map("is_reviewed")
-  createdAt  DateTime @default(now()) @map("created_at")
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  filename    String
+  path        String
+  mimetype    String
+  metadata    Json?
+  analysis    Json?    @map("analysis")
+  contentHash String?  @map("content_hash")
+  isReviewed  Boolean  @default(false) @map("is_reviewed")
+  createdAt   DateTime @default(now()) @map("created_at")
 
+  @@unique([userId, contentHash])
   @@map("files")
 }
 
@@ -213,6 +215,9 @@ model TransactionItem {
   unit            String?
   unitPrice       Int?        @map("unit_price")
   total           Int?
+  productName     String?     @map("product_name")
+  packSize        Float?      @map("pack_size")
+  packUnit        String?     @map("pack_unit")
   transaction     Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
   transactionId   String      @map("transaction_id") @db.Uuid
   createdAt       DateTime    @default(now()) @map("created_at")

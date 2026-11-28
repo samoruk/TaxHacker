@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation"
 import { startTransition, useActionState, useEffect, useMemo, useState } from "react"
 import { TransactionItems2 } from "./transaction-items-table"
 import { TransactionItemFormValues } from "@/forms/transaction-items"
+import { isPackUnit } from "@/lib/items/parse"
 
 export default function TransactionEditForm({
   transaction,
@@ -51,10 +52,13 @@ export default function TransactionEditForm({
     issuedAt: transaction.issuedAt ? format(transaction.issuedAt, "yyyy-MM-dd") : "",
     note: transaction.note || "",
     //items: transaction.extra?.["items"] || [],
-    ...extraFields.reduce((acc, field) => {
-      acc[field.code] = transaction.extra?.[field.code as keyof typeof transaction.extra] ?? ""
-      return acc
-    }, {} as Record<string, any>),
+    ...extraFields.reduce(
+      (acc, field) => {
+        acc[field.code] = (transaction.extra?.[field.code as keyof typeof transaction.extra] ?? "") as string | number
+        return acc
+      },
+      {} as Record<string, string | number>
+    ),
   })
 
   const extraItems = (transaction.extra as Record<string, unknown> | null)?.items
@@ -68,6 +72,9 @@ export default function TransactionEditForm({
         unit: item.unit ?? undefined,
         unitPrice: item.unitPrice ?? undefined,
         total: item.total ?? undefined,
+        productName: item.productName,
+        packSize: item.packSize,
+        packUnit: isPackUnit(item.packUnit) ? item.packUnit : null,
       }))
     : Array.isArray(extraItems)
       ? (extraItems as TransactionItemFormValues[])

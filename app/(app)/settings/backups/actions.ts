@@ -4,9 +4,12 @@ import { ActionState } from "@/lib/actions"
 import { getCurrentUser } from "@/lib/auth"
 import { prisma } from "@/lib/db"
 import { getUserUploadsDirectory } from "@/lib/files"
+import { ItemRebuildResult, rebuildCounters } from "@/lib/items/rebuild"
 import { MODEL_BACKUP, modelFromJSON } from "@/models/backups"
+import { rebuildItemData } from "@/models/transaction-items"
 import fs from "fs/promises"
 import JSZip from "jszip"
+import { revalidatePath } from "next/cache"
 import path from "path"
 
 const SUPPORTED_BACKUP_VERSIONS = ["1.0"]
@@ -142,12 +145,35 @@ export async function restoreBackupAction(
       }
     }
 
+    // runs after the attachment bytes are on disk, so file hashes can be computed; old archives get their item rows here
+    try {
+      Object.assign(counters, rebuildCounters(await rebuildItemData(user)))
+    } catch (error) {
+      console.error("Error rebuilding item data after restore:", error)
+      counters["Item data rebuild failed, run it again from this page"] = 0
+    }
+
     return { success: true, data: { counters } }
   } catch (error) {
     console.error("Error restoring from backup:", error)
     return {
       success: false,
       error: `Error restoring from backup: ${error instanceof Error ? error.message : String(error)}`,
+    }
+  }
+}
+
+export async function rebuildItemDataAction(): Promise<ActionState<ItemRebuildResult> | null> {
+  const user = await getCurrentUser()
+  try {
+    const result = await rebuildItemData(user)
+    revalidatePath("/transactions")
+    return { success: true, data: result }
+  } catch (error) {
+    console.error("Error rebuilding item data:", error)
+    return {
+      success: false,
+      error: `Error rebuilding item data: ${error instanceof Error ? error.message : String(error)}`,
     }
   }
 }

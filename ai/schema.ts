@@ -1,3 +1,4 @@
+import { PACK_UNITS } from "@/lib/items/parse"
 import { Field } from "@prisma/client"
 
 export const UNCERTAIN_FIELDS_KEY = "_uncertain_fields"
@@ -11,6 +12,7 @@ export function uncertainFieldCodes(fields: Field[]): string[] {
     .map((field) => field.code)
 }
 
+// nullable members are anyOf with a separate null branch, the shape both OpenAI strict mode and Anthropic accept
 function transactionItemsSchema(description: string) {
   return {
     type: "array",
@@ -23,8 +25,24 @@ function transactionItemsSchema(description: string) {
         quantity: { type: "number" },
         unit: { type: "string" },
         total: { type: "number" },
+        productName: {
+          anyOf: [{ type: "string" }, { type: "null" }],
+          description:
+            "standard product name in title case, without brand codes, pack size, promo or markdown markers; " +
+            "null when unreadable",
+        },
+        packSize: {
+          anyOf: [{ type: "number" }, { type: "null" }],
+          description:
+            "size of one sale unit in packUnit: 125 for 125G, 1980 for 6X330ML, 12 for a dozen eggs, " +
+            "1000 for items sold per kg; null when unknown",
+        },
+        packUnit: {
+          anyOf: [{ type: "string", enum: [...PACK_UNITS] }, { type: "null" }],
+          description: "unit of packSize: g for weight, ml for volume, each for counted items; null when unknown",
+        },
       },
-      required: ["name", "subCategory", "quantity", "unit", "total"],
+      required: ["name", "subCategory", "quantity", "unit", "total", "productName", "packSize", "packUnit"],
       additionalProperties: false,
     },
   }

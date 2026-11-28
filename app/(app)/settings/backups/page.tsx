@@ -3,13 +3,15 @@
 import { FormError } from "@/components/forms/error"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { Download, Loader2 } from "lucide-react"
+import { rebuildCounters } from "@/lib/items/rebuild"
+import { Download, Loader2, RefreshCw } from "lucide-react"
 import Link from "next/link"
 import { useActionState } from "react"
-import { restoreBackupAction } from "./actions"
+import { rebuildItemDataAction, restoreBackupAction } from "./actions"
 
 export default function BackupSettingsPage() {
   const [restoreState, restoreBackup, restorePending] = useActionState(restoreBackupAction, null)
+  const [rebuildState, rebuildItems, rebuildPending] = useActionState(rebuildItemDataAction, null)
 
   return (
     <div className="container flex flex-col gap-4">
@@ -27,6 +29,52 @@ export default function BackupSettingsPage() {
           projects, fields, currencies, and settings. You can view, edit or migrate your data to another service.
         </div>
       </div>
+
+      <Card className="flex flex-col gap-2 mt-8 p-5 max-w-xl">
+        <h2 className="text-xl font-semibold">Rebuild item data</h2>
+        <p className="text-sm text-muted-foreground">
+          Creates line-item rows for transactions that only have items in their extra data, fills missing product names
+          and pack sizes, and hashes uploaded files for the duplicate check. Safe to run more than once.
+        </p>
+        <form action={rebuildItems}>
+          <Button type="submit" variant="outline" disabled={rebuildPending}>
+            {rebuildPending ? (
+              <>
+                <Loader2 className="animate-spin" /> Rebuilding item data...
+              </>
+            ) : (
+              <>
+                <RefreshCw /> Rebuild item data
+              </>
+            )}
+          </Button>
+        </form>
+        {rebuildState?.error && <FormError>{rebuildState.error}</FormError>}
+        {rebuildState?.success && rebuildState.data && (
+          <div className="flex flex-col gap-2 text-sm">
+            <ul className="list-disc list-inside">
+              {Object.entries(rebuildCounters(rebuildState.data)).map(([key, value]) => (
+                <li key={key}>
+                  <span className="font-bold">{key}</span>: {value}
+                </li>
+              ))}
+            </ul>
+            {rebuildState.data.duplicateFiles.length > 0 && (
+              <div>
+                <p className="font-semibold">Files with the same bytes as another file:</p>
+                <ul className="list-disc list-inside">
+                  {rebuildState.data.duplicateFiles.map((file) => (
+                    <li key={file.id}>
+                      {file.filename || file.id} ({file.heldBefore ? "already held by another file: " : "same as "}
+                      {file.sameAsFilename || file.sameAs})
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+      </Card>
 
       <Card className="flex flex-col gap-2 mt-16 p-5 bg-red-100 max-w-xl">
         <h2 className="text-xl font-semibold">Restore from a backup</h2>

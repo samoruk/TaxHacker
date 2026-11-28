@@ -431,6 +431,18 @@ export const DEFAULT_FIELDS = [
     isExtra: true,
   },
   {
+    code: "items",
+    name: "Items",
+    type: "array",
+    llm_prompt:
+      "every purchased line item on the receipt in printed order, with its name as printed, quantity, unit and " +
+      "line total; include discount lines as negative totals",
+    isVisibleInList: false,
+    isVisibleInAnalysis: true,
+    isRequired: false,
+    isExtra: true,
+  },
+  {
     code: "text",
     name: "Extracted Text",
     type: "string",

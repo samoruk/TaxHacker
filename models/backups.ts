@@ -1,9 +1,11 @@
 import { parseFileAnalysis } from "@/lib/analyze-file"
 import { prisma } from "@/lib/db"
+import { archivedDate, itemsFromBackupRows, itemsToBackupRows } from "@/lib/items/backup-rows"
 
 type BackupSetting = {
   filename: string
   model: any
+  include?: Record<string, unknown>
   backup: (userId: string, row: any) => Record<string, any>
   restore: (userId: string, json: Record<string, any>) => any
 }
@@ -174,6 +176,8 @@ export const MODEL_BACKUP: BackupSetting[] = [
         metadata: json.metadata,
         isReviewed: json.isReviewed,
         mimetype: json.mimetype,
+        // the rebuild keeps the oldest of identical files, so the archived upload time must survive a restore
+        createdAt: archivedDate(json.createdAt),
         // older backups have no analysis, a malformed one is skipped; a Json? column takes undefined, not null
         analysis: (!json.isReviewed && parseFileAnalysis(json.analysis)) || undefined,
         user: {
@@ -187,6 +191,8 @@ export const MODEL_BACKUP: BackupSetting[] = [
   {
     filename: "transactions.json",
     model: prisma.transaction,
+    // transactionitems has no userId, so items travel inside their transaction row
+    include: { items: { orderBy: { createdAt: "asc" } } },
     backup: (userId: string, row: any) => {
       return {
         id: row.id,
@@ -207,9 +213,11 @@ export const MODEL_BACKUP: BackupSetting[] = [
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
         text: row.text,
+        items: itemsToBackupRows(row.items),
       }
     },
     restore: (userId: string, json: any) => {
+      const items = itemsFromBackupRows(json.items)
       return {
         id: json.id,
         name: json.name,
@@ -224,6 +232,7 @@ export const MODEL_BACKUP: BackupSetting[] = [
         files: json.files,
         extra: json.extra,
         issuedAt: json.issuedAt,
+        items: items ? { create: items } : undefined,
         user: {
           connect: {
             id: userId,
@@ -245,7 +254,7 @@ export const MODEL_BACKUP: BackupSetting[] = [
 ]
 
 export async function modelToJSON(userId: string, backupSettings: BackupSetting): Promise<string> {
-  const data = await backupSettings.model.findMany({ where: { userId } })
+  const data = await backupSettings.model.findMany({ where: { userId }, include: backupSettings.include })
 
   if (!data || data.length === 0) {
     return "[]"
@@ -279,10 +288,10 @@ export async function modelFromJSON(
       try {
         const data = await backupSettings.restore(userId, record)
         await backupSettings.model.create({ data })
+        insertedCount++
       } catch (error) {
         console.error(`Error importing record:`, error)
       }
-      insertedCount++
     }
 
     return insertedCount

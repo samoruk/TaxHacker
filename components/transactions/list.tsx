@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { calcTotalPerCurrency } from "@/lib/stats"
+import { formatExtraCell } from "@/lib/transactions/extra-values"
 import { cn, formatCurrency } from "@/lib/utils"
 import { Category, Field, Project, Transaction } from "@prisma/client"
 import { formatDate } from "date-fns"
@@ -12,12 +13,14 @@ import { ArrowDownIcon, ArrowUpIcon, File } from "lucide-react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
 
+type TransactionWithRelations = Transaction & { category?: Category | null; project?: Project | null }
+
 type FieldRenderer = {
   name: string
   code: string
   classes?: string
   sortable: boolean
-  formatValue?: (transaction: Transaction & any) => React.ReactNode
+  formatValue?: (transaction: TransactionWithRelations) => React.ReactNode
   footerValue?: (transactions: Transaction[]) => React.ReactNode
 }
 
@@ -50,7 +53,7 @@ export const standardFieldRenderers: Record<string, FieldRenderer> = {
     name: "Project",
     code: "projectCode",
     sortable: true,
-    formatValue: (transaction: Transaction & { project: Project }) =>
+    formatValue: (transaction: TransactionWithRelations) =>
       transaction.projectCode ? (
         <Badge className="whitespace-nowrap" style={{ backgroundColor: transaction.project?.color }}>
           {transaction.project?.name || ""}
@@ -63,7 +66,7 @@ export const standardFieldRenderers: Record<string, FieldRenderer> = {
     name: "Category",
     code: "categoryCode",
     sortable: true,
-    formatValue: (transaction: Transaction & { category: Category }) =>
+    formatValue: (transaction: TransactionWithRelations) =>
       transaction.categoryCode ? (
         <Badge className="whitespace-nowrap" style={{ backgroundColor: transaction.category?.color }}>
           {transaction.category?.name || ""}
@@ -139,7 +142,17 @@ const getFieldRenderer = (field: Field): FieldRenderer => {
   }
 }
 
-export function TransactionList({ transactions, fields = [] }: { transactions: Transaction[]; fields?: Field[] }) {
+export function TransactionList({
+  transactions,
+  fields = [],
+  categories = [],
+  projects = [],
+}: {
+  transactions: Transaction[]
+  fields?: Field[]
+  categories?: Category[]
+  projects?: Project[]
+}) {
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -202,7 +215,7 @@ export function TransactionList({ transactions, fields = [] }: { transactions: T
 
   const renderFieldInTable = (transaction: Transaction, field: FieldWithRenderer): string | React.ReactNode => {
     if (field.isExtra) {
-      return transaction.extra?.[field.code as keyof typeof transaction.extra] ?? ""
+      return formatExtraCell(transaction.extra?.[field.code as keyof typeof transaction.extra])
     } else if (field.renderer.formatValue) {
       return field.renderer.formatValue(transaction)
     } else {
@@ -290,7 +303,12 @@ export function TransactionList({ transactions, fields = [] }: { transactions: T
         </TableFooter>
       </Table>
       {selectedIds.length > 0 && (
-        <BulkActionsMenu selectedIds={selectedIds} onActionComplete={() => setSelectedIds([])} />
+        <BulkActionsMenu
+          selectedIds={selectedIds}
+          categories={categories}
+          projects={projects}
+          onActionComplete={() => setSelectedIds([])}
+        />
       )}
     </div>
   )
