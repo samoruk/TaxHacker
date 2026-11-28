@@ -1,15 +1,21 @@
 "use client"
 
 import { deleteTransactionFileAction, uploadTransactionFilesAction } from "@/app/(app)/transactions/actions"
-import { FilePreview } from "@/components/files/preview"
+import { FilePreview, FileWithoutAnalysis } from "@/components/files/preview"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import config from "@/lib/config"
-import { File, Transaction } from "@prisma/client"
+import { Transaction } from "@prisma/client"
 import { Loader2, Upload, X } from "lucide-react"
 import { useState } from "react"
 
-export default function TransactionFiles({ transaction, files }: { transaction: Transaction; files: File[] }) {
+export default function TransactionFiles({
+  transaction,
+  files,
+}: {
+  transaction: Transaction
+  files: FileWithoutAnalysis[]
+}) {
   const [isUploading, setIsUploading] = useState(false)
 
   const handleDeleteFile = async (fileId: string) => {

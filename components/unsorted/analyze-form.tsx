@@ -1,7 +1,9 @@
 "use client"
 
 import { useNotification } from "@/app/(app)/context"
-import { analyzeFileAction, deleteUnsortedFileAction, saveFileAsTransactionAction } from "@/app/(app)/unsorted/actions"
+import type { AnalysisOutput, UncertainField } from "@/ai/analyze"
+import { deleteUnsortedFileAction, saveFileAsTransactionAction } from "@/app/(app)/unsorted/actions"
+import { FileWithoutAnalysis } from "@/components/files/preview"
 import { FormConvertCurrency } from "@/components/forms/convert-currency"
 import { FormError } from "@/components/forms/error"
 import { FormSelectCategory } from "@/components/forms/select-category"
@@ -9,12 +11,114 @@ import { FormSelectCurrency } from "@/components/forms/select-currency"
 import { FormSelectProject } from "@/components/forms/select-project"
 import { FormSelectType } from "@/components/forms/select-type"
 import { FormInput, FormTextarea } from "@/components/forms/simple"
+import { ITEM_TEXT_LIMITS } from "@/forms/transaction-items"
 import { Button } from "@/components/ui/button"
-import { Category, Currency, Field, File, Project } from "@prisma/client"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { AnalyzeJob, StoredAnalysis, useAnalyzeJob, useAnalyzeQueue } from "@/components/unsorted/analyze-queue"
+import { Category, Currency, Field, Project } from "@prisma/client"
 import { format } from "date-fns"
-import { Brain, Loader2 } from "lucide-react"
-import { startTransition, useActionState, useMemo, useState } from "react"
+import { Brain, Loader2, RotateCcw, X } from "lucide-react"
+import { ReactNode, startTransition, useActionState, useMemo, useRef, useState } from "react"
 import AgentWindow from "../agents/agent-window"
+
+export type AnalyzeFormDefaults = {
+  type: string
+  currencyCode: string
+  categoryCode: string
+  projectCode: string
+}
+
+type AnalyzedItem = {
+  name?: unknown
+  subCategory?: unknown
+  quantity?: unknown
+  unit?: unknown
+  total?: unknown
+}
+
+function parseItems(json: string): AnalyzedItem[] {
+  if (!json) return []
+  try {
+    const parsed = JSON.parse(json)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+// major units straight from the model (not formatCurrency, which divides by 100); non-ISO codes like DOGE make Intl throw
+function formatMajorAmount(amount: unknown, currencyCode: string): string {
+  const value = typeof amount === "number" ? amount : parseFloat(String(amount ?? ""))
+  if (isNaN(value)) return "-"
+  if (!currencyCode) return value.toFixed(2)
+  try {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency: currencyCode }).format(value)
+  } catch {
+    return `${value.toFixed(2)} ${currencyCode}`
+  }
+}
+
+function displayText(value: unknown): string {
+  return value === null || value === undefined || value === "" ? "-" : String(value)
+}
+
+function isParseableDate(value: unknown): value is string {
+  return typeof value === "string" && !isNaN(Date.parse(value))
+}
+
+function truncateText(value: unknown, limit: number): string | undefined {
+  return typeof value === "string" ? value.slice(0, limit) : undefined
+}
+
+// items are read-only here, so anything the save schema would reject is fixed up instead of failing Save
+function sanitizeItems(value: unknown): AnalyzedItem[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return []
+    const { name, description, subCategory, unit, ...rest } = item as Record<string, unknown>
+    const trimmedName = typeof name === "string" ? name.trim().slice(0, ITEM_TEXT_LIMITS.name) : ""
+    if (!trimmedName) return []
+    return [
+      {
+        ...rest,
+        name: trimmedName,
+        description: truncateText(description, ITEM_TEXT_LIMITS.description),
+        subCategory: truncateText(subCategory, ITEM_TEXT_LIMITS.subCategory),
+        unit: truncateText(unit, ITEM_TEXT_LIMITS.unit),
+      },
+    ]
+  })
+}
+
+function isUncertainField(value: unknown): value is UncertainField {
+  if (!value || typeof value !== "object") return false
+  const flag = value as Record<string, unknown>
+  return typeof flag.field === "string" && typeof flag.reason === "string"
+}
+
+// shared by stored and live results; fields the user edited while a job was queued keep the user's value
+function analysisToFormState(
+  analysisOutput: AnalysisOutput,
+  editedCodes: Set<string>
+): { fields: Record<string, unknown>; flags: UncertainField[] } {
+  const { _uncertain_fields: uncertainFields, ...output } = analysisOutput
+  const fields = Object.fromEntries(
+    Object.entries(output).filter(
+      ([code, value]) =>
+        value !== null &&
+        value !== undefined &&
+        value !== "" &&
+        !editedCodes.has(code) &&
+        // an unparseable date ("unknown") would crash the exchange-rate title; the field stays empty instead
+        (code !== "issuedAt" || isParseableDate(value))
+    )
+  )
+  fields["items"] = JSON.stringify(sanitizeItems(output.items))
+  const flags = Array.isArray(uncertainFields)
+    ? uncertainFields.filter((flag) => isUncertainField(flag) && !editedCodes.has(flag.field))
+    : []
+  return { fields, flags }
+}
 
 export default function AnalyzeForm({
   file,
@@ -22,19 +126,18 @@ export default function AnalyzeForm({
   projects,
   currencies,
   fields,
-  settings,
+  defaults,
+  storedAnalysis,
 }: {
-  file: File
+  file: FileWithoutAnalysis
   categories: Category[]
   projects: Project[]
   currencies: Currency[]
   fields: Field[]
-  settings: Record<string, string>
-}) {
+  defaults: AnalyzeFormDefaults
+  storedAnalysis: AnalysisOutput | null
+}): ReactNode {
   const { showNotification } = useNotification()
-  const [isAnalyzing, setIsAnalyzing] = useState(false)
-  const [analyzeStep, setAnalyzeStep] = useState<string>("")
-  const [analyzeError, setAnalyzeError] = useState<string>("")
   const [deleteState, deleteAction, isDeleting] = useActionState(deleteUnsortedFileAction, null)
   const [isSaving, setIsSaving] = useState(false)
   const [saveError, setSaveError] = useState("")
@@ -49,19 +152,19 @@ export default function AnalyzeForm({
     )
   }, [fields])
 
-  const extraFields = useMemo(() => fields.filter((field) => field.isExtra && field.name != 'items'), [fields])
+  const extraFields = useMemo(() => fields.filter((field) => field.isExtra && field.code !== "items"), [fields])
   const initialFormState = useMemo(
     () => ({
       name: file.filename,
       merchant: "",
       description: "",
-      type: settings.default_type,
+      type: defaults.type,
       total: 0.0,
-      currencyCode: settings.default_currency,
+      currencyCode: defaults.currencyCode,
       convertedTotal: 0.0,
-      convertedCurrencyCode: settings.default_currency,
-      categoryCode: settings.default_category,
-      projectCode: settings.default_project,
+      convertedCurrencyCode: defaults.currencyCode,
+      categoryCode: defaults.categoryCode,
+      projectCode: defaults.projectCode,
       issuedAt: "",
       note: "",
       text: "",
@@ -74,9 +177,64 @@ export default function AnalyzeForm({
         {} as Record<string, string>
       ),
     }),
-    [file.filename, settings, extraFields]
+    [file.filename, defaults, extraFields]
   )
-  const [formData, setFormData] = useState(initialFormState)
+  const { getLatestResult } = useAnalyzeQueue()
+  // set once, from this session's last success (newer than the server prop) else the stored analysis
+  const [initialAnalysis] = useState(() => {
+    const latest = getLatestResult(file.id)
+    const output = latest?.result.output ?? storedAnalysis
+    if (!output) return null
+    return { ...analysisToFormState(output, new Set()), jobId: latest?.jobId, stored: latest?.result.stored ?? true }
+  })
+  const [formData, setFormData] = useState(() =>
+    initialAnalysis
+      ? { ...initialFormState, ...(initialAnalysis.fields as Partial<typeof initialFormState>) }
+      : initialFormState
+  )
+  const [uncertainFields, setUncertainFields] = useState<UncertainField[]>(() => initialAnalysis?.flags ?? [])
+  const [hasAnalysis, setHasAnalysis] = useState(initialAnalysis !== null)
+  const [resultNotSaved, setResultNotSaved] = useState(initialAnalysis?.stored === false)
+  const jobRef = useRef<AnalyzeJob>({ status: "idle" })
+  const editedDuringJobRef = useRef<{ jobId?: number; codes: Set<string> }>({ codes: new Set() })
+  const items = useMemo(() => parseItems(formData.items), [formData.items])
+  const issuedDate = useMemo(
+    () => new Date(isParseableDate(formData.issuedAt) ? formData.issuedAt : Date.now()),
+    [formData.issuedAt]
+  )
+
+  const updateField = (code: string, value: string | number) => {
+    setFormData((prev) => ({ ...prev, [code]: value }))
+    dismissUncertain(code)
+    const job = jobRef.current
+    if (job.jobId !== undefined && (job.status === "queued" || job.status === "running")) {
+      if (editedDuringJobRef.current.jobId !== job.jobId) {
+        editedDuringJobRef.current = { jobId: job.jobId, codes: new Set() }
+      }
+      editedDuringJobRef.current.codes.add(code)
+    }
+  }
+
+  const dismissUncertain = (code: string) => {
+    setUncertainFields((prev) =>
+      prev.some((flag) => flag.field === code) ? prev.filter((flag) => flag.field !== code) : prev
+    )
+  }
+
+  const applyAnalysis = ({ jobId, result }: StoredAnalysis) => {
+    // a queued form can wait minutes: fields the user typed into after enqueue keep the user's value
+    const editedCodes =
+      editedDuringJobRef.current.jobId === jobId ? editedDuringJobRef.current.codes : new Set<string>()
+    const { fields, flags } = analysisToFormState(result.output, editedCodes)
+    setFormData((prev) => ({ ...prev, ...(fields as Partial<typeof prev>) }))
+    setUncertainFields(flags)
+    setHasAnalysis(true)
+    setResultNotSaved(!result.stored)
+  }
+
+  const { job: analyzeJob, enqueue: startAnalyze } = useAnalyzeJob(file.id, applyAnalysis, initialAnalysis?.jobId)
+  jobRef.current = analyzeJob
+  const isAnalyzing = analyzeJob.status === "queued" || analyzeJob.status === "running"
 
   async function saveAsTransaction(formData: FormData) {
     setSaveError("")
@@ -94,61 +252,38 @@ export default function AnalyzeForm({
     })
   }
 
-  const startAnalyze = async () => {
-    setIsAnalyzing(true)
-    setAnalyzeError("")
-    try {
-      setAnalyzeStep("Analyzing...")
-      const results = await analyzeFileAction(file, settings, fields, categories, projects)
-
-      console.log("Analysis results:", results)
-
-      if (!results.success) {
-        setAnalyzeError(results.error ? results.error : "Something went wrong...")
-      } else {
-        const nonEmptyFields = Object.fromEntries(
-          Object.entries(results.data?.output || {}).filter(
-            ([_, value]) => value !== null && value !== undefined && value !== ""
-          )
-        )
-        nonEmptyFields["items"] = JSON.stringify(results.data?.output.items || [])
-        console.log("Non-empty fields:", nonEmptyFields)
-        setFormData({ ...formData, ...nonEmptyFields })
-      }
-    } catch (error) {
-      console.error("Analysis failed:", error)
-      setAnalyzeError(error instanceof Error ? error.message : "Analysis failed")
-    } finally {
-      setIsAnalyzing(false)
-      setAnalyzeStep("")
-    }
-  }
-
   return (
     <>
       <Button className="w-full mb-6 py-6 text-lg" onClick={startAnalyze} disabled={isAnalyzing}>
         {isAnalyzing ? (
           <>
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            <span>{analyzeStep}</span>
+            <span>{analyzeJob.status === "queued" ? "Queued…" : "Analyzing…"}</span>
+          </>
+        ) : analyzeJob.status === "failed" ? (
+          <>
+            <RotateCcw className="mr-2 h-4 w-4" />
+            <span>Retry analysis</span>
           </>
         ) : (
           <>
             <Brain className="mr-2 h-4 w-4" />
-            <span>Analyze with AI</span>
+            <span>{hasAnalysis ? "Re-analyze with AI" : "Analyze with AI"}</span>
           </>
         )}
       </Button>
 
-      {analyzeError && <FormError>⚠️ {analyzeError}</FormError>}
+      {analyzeJob.status === "failed" && analyzeJob.error && <FormError>⚠️ {analyzeJob.error}</FormError>}
+      {resultNotSaved && <FormError>⚠️ Result not saved — it will be lost when you leave the page</FormError>}
 
       <form className="space-y-4" action={saveAsTransaction}>
         <input type="hidden" name="fileId" value={file.id} />
+        <input type="hidden" name="items" value={formData.items} />
         <FormInput
           title={fieldMap.name.name}
           name="name"
           value={formData.name}
-          onChange={(e) => setFormData((prev) => ({ ...prev, name: e.target.value }))}
+          onChange={(e) => updateField("name", e.target.value)}
           required={true}
         />
 
@@ -156,7 +291,7 @@ export default function AnalyzeForm({
           title={fieldMap.merchant.name}
           name="merchant"
           value={formData.merchant}
-          onChange={(e) => setFormData((prev) => ({ ...prev, merchant: e.target.value }))}
+          onChange={(e) => updateField("merchant", e.target.value)}
           hideIfEmpty={!fieldMap.merchant.isVisibleInAnalysis}
         />
 
@@ -164,7 +299,7 @@ export default function AnalyzeForm({
           title={fieldMap.description.name}
           name="description"
           value={formData.description}
-          onChange={(e) => setFormData((prev) => ({ ...prev, description: e.target.value }))}
+          onChange={(e) => updateField("description", e.target.value)}
           hideIfEmpty={!fieldMap.description.isVisibleInAnalysis}
         />
 
@@ -177,7 +312,7 @@ export default function AnalyzeForm({
             value={formData.total || ""}
             onChange={(e) => {
               const newValue = parseFloat(e.target.value || "0")
-              !isNaN(newValue) && setFormData((prev) => ({ ...prev, total: newValue }))
+              if (!isNaN(newValue)) updateField("total", newValue)
             }}
             className="w-32"
             required={true}
@@ -188,7 +323,7 @@ export default function AnalyzeForm({
             currencies={currencies}
             name="currencyCode"
             value={formData.currencyCode}
-            onValueChange={(value) => setFormData((prev) => ({ ...prev, currencyCode: value }))}
+            onValueChange={(value) => updateField("currencyCode", value)}
             hideIfEmpty={!fieldMap.currencyCode.isVisibleInAnalysis}
           />
 
@@ -196,21 +331,21 @@ export default function AnalyzeForm({
             title={fieldMap.type.name}
             name="type"
             value={formData.type}
-            onValueChange={(value) => setFormData((prev) => ({ ...prev, type: value }))}
+            onValueChange={(value) => updateField("type", value)}
             hideIfEmpty={!fieldMap.type.isVisibleInAnalysis}
           />
         </div>
 
-        {formData.total != 0 && formData.currencyCode && formData.currencyCode !== settings.default_currency && (
-          <AgentWindow title={`Exchange rate on ${format(new Date(formData.issuedAt || Date.now()), "LLLL dd, yyyy")}`}>
+        {formData.total != 0 && formData.currencyCode && formData.currencyCode !== defaults.currencyCode && (
+          <AgentWindow title={`Exchange rate on ${format(issuedDate, "LLLL dd, yyyy")}`}>
             <FormConvertCurrency
               originalTotal={formData.total}
               originalCurrencyCode={formData.currencyCode}
-              targetCurrencyCode={settings.default_currency}
-              date={new Date(formData.issuedAt || Date.now())}
+              targetCurrencyCode={defaults.currencyCode}
+              date={issuedDate}
               onChange={(value) => setFormData((prev) => ({ ...prev, convertedTotal: value }))}
             />
-            <input type="hidden" name="convertedCurrencyCode" value={settings.default_currency} />
+            <input type="hidden" name="convertedCurrencyCode" value={defaults.currencyCode} />
           </AgentWindow>
         )}
 
@@ -220,7 +355,7 @@ export default function AnalyzeForm({
             type="date"
             name="issuedAt"
             value={formData.issuedAt}
-            onChange={(e) => setFormData((prev) => ({ ...prev, issuedAt: e.target.value }))}
+            onChange={(e) => updateField("issuedAt", e.target.value)}
             hideIfEmpty={!fieldMap.issuedAt.isVisibleInAnalysis}
           />
         </div>
@@ -231,7 +366,7 @@ export default function AnalyzeForm({
             categories={categories}
             name="categoryCode"
             value={formData.categoryCode}
-            onValueChange={(value) => setFormData((prev) => ({ ...prev, categoryCode: value }))}
+            onValueChange={(value) => updateField("categoryCode", value)}
             placeholder="Select Category"
             hideIfEmpty={!fieldMap.categoryCode.isVisibleInAnalysis}
           />
@@ -242,7 +377,7 @@ export default function AnalyzeForm({
               projects={projects}
               name="projectCode"
               value={formData.projectCode}
-              onValueChange={(value) => setFormData((prev) => ({ ...prev, projectCode: value }))}
+              onValueChange={(value) => updateField("projectCode", value)}
               placeholder="Select Project"
               hideIfEmpty={!fieldMap.projectCode.isVisibleInAnalysis}
             />
@@ -253,7 +388,7 @@ export default function AnalyzeForm({
           title={fieldMap.note.name}
           name="note"
           value={formData.note}
-          onChange={(e) => setFormData((prev) => ({ ...prev, note: e.target.value }))}
+          onChange={(e) => updateField("note", e.target.value)}
           hideIfEmpty={!fieldMap.note.isVisibleInAnalysis}
         />
 
@@ -264,7 +399,7 @@ export default function AnalyzeForm({
             title={field.name}
             name={field.code}
             value={formData[field.code as keyof typeof formData]}
-            onChange={(e) => setFormData((prev) => ({ ...prev, [field.code]: e.target.value }))}
+            onChange={(e) => updateField(field.code, e.target.value)}
             hideIfEmpty={!field.isVisibleInAnalysis}
           />
         ))}
@@ -274,10 +409,64 @@ export default function AnalyzeForm({
             title={fieldMap.text.name}
             name="text"
             value={formData.text}
-            onChange={(e) => setFormData((prev) => ({ ...prev, text: e.target.value }))}
+            onChange={(e) => updateField("text", e.target.value)}
             hideIfEmpty={!fieldMap.text.isVisibleInAnalysis}
           />
         </div>
+
+        {items.length > 0 && (
+          <div className="flex flex-col gap-1">
+            <span className="text-sm font-medium">{fieldMap.items?.name ?? "Items"}</span>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Item</TableHead>
+                  <TableHead>Sub-category</TableHead>
+                  <TableHead className="text-right">Quantity</TableHead>
+                  <TableHead>Unit</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {items.map((item, index) => (
+                  <TableRow key={index}>
+                    <TableCell>{displayText(item.name)}</TableCell>
+                    <TableCell>{displayText(item.subCategory)}</TableCell>
+                    <TableCell className="text-right">{displayText(item.quantity)}</TableCell>
+                    <TableCell>{displayText(item.unit)}</TableCell>
+                    <TableCell className="text-right">{formatMajorAmount(item.total, formData.currencyCode)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+
+        {uncertainFields.length > 0 && (
+          <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-700 dark:bg-amber-950">
+            <div className="mb-1 font-medium">AI is unsure:</div>
+            <ul className="space-y-1">
+              {uncertainFields.map((flag, index) => (
+                <li key={`${flag.field}-${index}`} className="flex items-center justify-between gap-2">
+                  <span>
+                    <span className="font-medium">{fieldMap[flag.field]?.name ?? flag.field}</span> — {flag.reason}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6 shrink-0"
+                    onClick={() => dismissUncertain(flag.field)}
+                    title="Accept as is"
+                    aria-label={`Dismiss: ${fieldMap[flag.field]?.name ?? flag.field}`}
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <div className="flex justify-end space-x-4 pt-6">
           <Button

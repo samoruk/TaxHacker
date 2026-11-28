@@ -31,7 +31,7 @@ export async function getTransactionFileUploadPath(fileUuid: string, filename: s
   return formatFilePath(storedFileName, transaction.issuedAt || new Date())
 }
 
-export async function fullPathForFile(user: User, file: File) {
+export async function fullPathForFile(user: User, file: Pick<File, "path">) {
   const userUploadsDirectory = await getUserUploadsDirectory(user)
   return path.join(userUploadsDirectory, path.normalize(file.path))
 }

@@ -8,7 +8,7 @@ import { getCurrencies } from "@/models/currencies"
 import { getFields } from "@/models/fields"
 import { getFilesByTransactionId } from "@/models/files"
 import { getProjects } from "@/models/projects"
-import { getSettings } from "@/models/settings"
+import { getSettings, withoutApiKeys } from "@/models/settings"
 import { getTransactionById } from "@/models/transactions"
 import { notFound } from "next/navigation"
 
@@ -35,7 +35,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ tr
             transaction={transaction}
             categories={categories}
             currencies={currencies}
-            settings={settings}
+            settings={withoutApiKeys(settings)}
             fields={fields}
             projects={projects}
           />

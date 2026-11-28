@@ -1,3 +1,4 @@
+import { parseFileAnalysis } from "@/lib/analyze-file"
 import { prisma } from "@/lib/db"
 
 type BackupSetting = {
@@ -161,6 +162,8 @@ export const MODEL_BACKUP: BackupSetting[] = [
         isReviewed: row.isReviewed,
         mimetype: row.mimetype,
         createdAt: row.createdAt,
+        // a reviewed file's analysis is cleared on save; undefined keeps the key out of the JSON
+        analysis: row.isReviewed ? undefined : (row.analysis ?? undefined),
       }
     },
     restore: (userId: string, json: any) => {
@@ -171,6 +174,8 @@ export const MODEL_BACKUP: BackupSetting[] = [
         metadata: json.metadata,
         isReviewed: json.isReviewed,
         mimetype: json.mimetype,
+        // older backups have no analysis, a malformed one is skipped; a Json? column takes undefined, not null
+        analysis: (!json.isReviewed && parseFileAnalysis(json.analysis)) || undefined,
         user: {
           connect: {
             id: userId,

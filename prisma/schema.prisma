@@ -151,6 +151,7 @@ model File {
   path       String
   mimetype   String
   metadata   Json?
+  analysis   Json?    @map("analysis")
   isReviewed Boolean  @default(false) @map("is_reviewed")
   createdAt  DateTime @default(now()) @map("created_at")
 

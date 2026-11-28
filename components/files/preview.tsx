@@ -6,7 +6,10 @@ import Image from "next/image"
 import Link from "next/link"
 import { useState } from "react"
 
-export function FilePreview({ file }: { file: File }) {
+// files.analysis stays on the server: the stored output holds the full OCR text
+export type FileWithoutAnalysis = Omit<File, "analysis">
+
+export function FilePreview({ file }: { file: FileWithoutAnalysis }) {
   const [isEnlarged, setIsEnlarged] = useState(false)
 
   const fileSize =

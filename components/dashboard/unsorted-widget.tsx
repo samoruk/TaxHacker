@@ -1,11 +1,11 @@
 "use client"
 
+import { FileWithoutAnalysis } from "@/components/files/preview"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { File } from "@prisma/client"
 import { Cake, FilePlus } from "lucide-react"
 import Link from "next/link"
 
-export default function DashboardUnsortedWidget({ files }: { files: File[] }) {
+export default function DashboardUnsortedWidget({ files }: { files: FileWithoutAnalysis[] }) {
   return (
     <Card className="w-full h-full sm:max-w-xs bg-accent">
       <CardHeader>

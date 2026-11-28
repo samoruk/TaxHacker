@@ -1,20 +1,34 @@
-"use server"
+import "server-only"
 
 import { prisma } from "@/lib/db"
+import { Prisma } from "@prisma/client"
 import { unlink } from "fs/promises"
 import path from "path"
 import { cache } from "react"
 import { getTransactionById } from "./transactions"
 
+// analysis is left out: these rows go to client components, and the stored output holds the full OCR text
 export const getUnsortedFiles = cache(async (userId: string) => {
   return await prisma.file.findMany({
     where: {
       isReviewed: false,
       userId,
     },
+    omit: { analysis: true },
     orderBy: {
       createdAt: "desc",
     },
+  })
+})
+
+export const getUnsortedFileAnalyses = cache(async (userId: string) => {
+  return await prisma.file.findMany({
+    where: {
+      isReviewed: false,
+      userId,
+      analysis: { not: Prisma.DbNull },
+    },
+    select: { id: true, analysis: true },
   })
 })
 
@@ -43,6 +57,7 @@ export const getFilesByTransactionId = cache(async (id: string, userId: string) 
         },
         userId,
       },
+      omit: { analysis: true },
       orderBy: {
         createdAt: "asc",
       },
@@ -58,6 +73,15 @@ export const createFile = async (userId: string, data: any) => {
       userId,
     },
   })
+}
+
+// only an unreviewed file takes a result, so a slow analysis cannot land on a file saved or deleted meanwhile
+export const saveFileAnalysis = async (id: string, userId: string, analysis: Prisma.InputJsonValue) => {
+  const result = await prisma.file.updateMany({
+    where: { id, userId, isReviewed: false },
+    data: { analysis },
+  })
+  return result.count
 }
 
 export const updateFile = async (id: string, userId: string, data: any) => {

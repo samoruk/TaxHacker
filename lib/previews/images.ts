@@ -1,4 +1,4 @@
-"use server"
+import "server-only"
 
 import { fileExists, getUserPreviewsDirectory } from "@/lib/files"
 import { User } from "@prisma/client"

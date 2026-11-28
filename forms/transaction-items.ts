@@ -1,9 +1,12 @@
 import { z } from "zod"
 
+// shared with the Unsorted form, which trims model-extracted items to these limits before Save
+export const ITEM_TEXT_LIMITS = { name: 128, description: 256, subCategory: 128, unit: 50 } as const
+
 export const transactionItemFormSchema = z.object({
-  name: z.string().min(1, "Item name is required").max(128),
-  description: z.string().max(256).optional(),
-  subCategory: z.string().max(128).optional(),
+  name: z.string().min(1, "Item name is required").max(ITEM_TEXT_LIMITS.name),
+  description: z.string().max(ITEM_TEXT_LIMITS.description).optional(),
+  subCategory: z.string().max(ITEM_TEXT_LIMITS.subCategory).optional(),
   quantity: z
     //.string()
     .number()
@@ -16,7 +19,7 @@ export const transactionItemFormSchema = z.object({
     })
     .default(1)
     .optional(),
-  unit: z.string().max(50).optional(),
+  unit: z.string().max(ITEM_TEXT_LIMITS.unit).optional(),
   unitPrice: z
     .string()
     .transform((val) => {
