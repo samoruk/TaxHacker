@@ -101,7 +101,8 @@ export async function restoreBackupAction(
       const userUploadsDirectory = await getUserUploadsDirectory(user)
 
       for (const file of files) {
-        const filePathWithoutPrefix = path.normalize(file.path.replace(/^.*\/uploads\//, ""))
+        // backups made on windows store paths with backslashes, which never match zip entries on linux
+        const filePathWithoutPrefix = path.normalize(file.path.replace(/\\/g, "/").replace(/^.*\/uploads\//, ""))
         const zipFilePath = path.join("data/uploads", filePathWithoutPrefix)
         const zipFile = zip.file(zipFilePath)
         if (!zipFile) {
