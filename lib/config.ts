@@ -5,6 +5,7 @@ const envSchema = z.object({
   PORT: z.string().default("7331"),
   SELF_HOSTED_MODE: z.enum(["true", "false"]).default("false"),
   OPENAI_API_KEY: z.string().optional(),
+  ANTHROPIC_API_KEY: z.string().optional(),
   BETTER_AUTH_SECRET: z
     .string()
     .min(16, "Auth secret must be at least 16 characters")
@@ -36,6 +37,7 @@ const config = {
   },
   ai: {
     openaiApiKey: env.OPENAI_API_KEY,
+    anthropicApiKey: env.ANTHROPIC_API_KEY,
   },
   auth: {
     secret: env.BETTER_AUTH_SECRET,

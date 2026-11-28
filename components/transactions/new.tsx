@@ -10,7 +10,7 @@ import { getCurrentUser } from "@/lib/auth"
 import { getCategories } from "@/models/categories"
 import { getCurrencies } from "@/models/currencies"
 import { getProjects } from "@/models/projects"
-import { getSettings } from "@/models/settings"
+import { getSettings, withoutApiKeys } from "@/models/settings"
 import TransactionCreateForm from "./create"
 
 export async function NewTransactionDialog({ children }: { children: React.ReactNode }) {
@@ -32,7 +32,7 @@ export async function NewTransactionDialog({ children }: { children: React.React
         <TransactionCreateForm
           categories={categories}
           currencies={currencies}
-          settings={settings}
+          settings={withoutApiKeys(settings)}
           projects={projects}
         />
       </DialogContent>

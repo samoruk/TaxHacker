@@ -46,7 +46,13 @@ export default async function SelfHostedWelcomePage() {
 
         <form action={selfHostedGetStartedAction} className="flex flex-col gap-8 pt-8">
           <div>
-            <FormInput title="OpenAI API Key" name="openai_api_key" defaultValue={config.ai.openaiApiKey} />
+            <FormInput title="OpenAI API Key" name="openai_api_key" />
+
+            {config.ai.openaiApiKey && (
+              <small className="block text-xs text-muted-foreground">
+                Key set on server (OPENAI_API_KEY), leave blank to use it.
+              </small>
+            )}
 
             <small className="text-xs text-muted-foreground">
               Get your API key from{" "}

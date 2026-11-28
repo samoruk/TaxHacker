@@ -10,6 +10,7 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.12.0",
     "@better-auth/stripe": "^1.2.5",
     "@fast-csv/format": "^5.0.2",
     "@fast-csv/parse": "^5.0.2",
@@ -42,6 +43,7 @@
     "react-dom": "^19.0.0",
     "react-resizable-panels": "^2.1.7",
     "resend": "^4.2.0",
+    "server-only": "^0.0.1",
     "sharp": "^0.33.5",
     "slugify": "^1.6.6",
     "sonner": "^2.0.1",

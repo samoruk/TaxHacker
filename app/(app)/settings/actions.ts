@@ -33,7 +33,11 @@ export async function saveSettingsAction(
   }
 
   for (const key in validatedForm.data) {
-    const value = validatedForm.data[key as keyof typeof validatedForm.data]
+    let value = validatedForm.data[key as keyof typeof validatedForm.data]
+    if (key.endsWith("_api_key") && value !== undefined) {
+      // stored keys are never sent to the page, so a blank key input means "unchanged"; clearing is explicit
+      value = value.trim() || (formData.get(`clear_${key}`) === "on" ? "" : undefined)
+    }
     if (value !== undefined) {
       await updateSettings(user.id, key, value)
     }

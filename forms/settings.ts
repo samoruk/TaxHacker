@@ -1,3 +1,4 @@
+import { LLM_PROVIDER_CODES } from "@/ai/llm-defaults"
 import { randomHexColor } from "@/lib/utils"
 import { z } from "zod"
 
@@ -7,6 +8,9 @@ export const settingsFormSchema = z.object({
   default_category: z.string().optional(),
   default_project: z.string().optional(),
   openai_api_key: z.string().optional(),
+  llm_provider: z.enum(LLM_PROVIDER_CODES).optional(),
+  anthropic_api_key: z.string().optional(),
+  anthropic_model: z.string().max(128).optional(),
   prompt_analyse_new_file: z.string().optional(),
   is_welcome_message_hidden: z.string().optional(),
 })

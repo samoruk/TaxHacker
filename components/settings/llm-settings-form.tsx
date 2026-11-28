@@ -1,23 +1,67 @@
 "use client"
 
+import { DEFAULT_ANTHROPIC_MODEL, LLM_PROVIDERS, LLMProvider } from "@/ai/llm-defaults"
 import { fieldsToJsonSchema } from "@/ai/schema"
 import { saveSettingsAction } from "@/app/(app)/settings/actions"
 import { FormError } from "@/components/forms/error"
-import { FormInput, FormTextarea } from "@/components/forms/simple"
+import { FormInput, FormSelect, FormTextarea } from "@/components/forms/simple"
 import { Button } from "@/components/ui/button"
 import { Card, CardTitle } from "@/components/ui/card"
 import { Field } from "@prisma/client"
 import { CircleCheckBig, Edit } from "lucide-react"
 import Link from "next/link"
-import { useActionState } from "react"
+import { ReactNode, useActionState } from "react"
+
+export type ApiKeyStatus = "saved" | "env" | "none"
+
+const API_KEY_STATUS_TEXT: Record<ApiKeyStatus, string> = {
+  saved: "configured (saved key)",
+  env: "configured on the server (environment variable)",
+  none: "not configured",
+}
+
+function ApiKeyInput({
+  title,
+  name,
+  status,
+  children,
+}: {
+  title: string
+  name: string
+  status: ApiKeyStatus
+  children: ReactNode
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <FormInput
+        title={`${title}: ${API_KEY_STATUS_TEXT[status]}`}
+        name={name}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={status === "saved" ? "Leave empty to keep the saved key" : "Paste a key to save it"}
+      />
+      <small className="text-muted-foreground">{children}</small>
+      {status === "saved" && (
+        <label className="flex flex-row items-center gap-2 text-sm">
+          <input type="checkbox" name={`clear_${name}`} />
+          Clear the saved key
+        </label>
+      )}
+    </div>
+  )
+}
 
 export default function LLMSettingsForm({
   settings,
+  apiKeys,
   fields,
+  provider,
   showApiKey = true,
 }: {
   settings: Record<string, string>
+  apiKeys: Record<LLMProvider, ApiKeyStatus>
   fields: Field[]
+  provider: LLMProvider
   showApiKey?: boolean
 }) {
   const [saveState, saveAction, pending] = useActionState(saveSettingsAction, null)
@@ -27,9 +71,9 @@ export default function LLMSettingsForm({
       <form action={saveAction} className="space-y-4">
         {showApiKey && (
           <>
-            <FormInput title="OpenAI API Key" name="openai_api_key" defaultValue={settings.openai_api_key} />
+            <FormSelect title="LLM Provider" name="llm_provider" items={LLM_PROVIDERS} defaultValue={provider} />
 
-            <small className="text-muted-foreground">
+            <ApiKeyInput title="OpenAI API Key" name="openai_api_key" status={apiKeys.openai}>
               Get your API key from{" "}
               <a
                 href="https://platform.openai.com/settings/organization/api-keys"
@@ -38,7 +82,23 @@ export default function LLMSettingsForm({
               >
                 OpenAI Platform Console
               </a>
-            </small>
+            </ApiKeyInput>
+
+            <ApiKeyInput title="Anthropic API Key" name="anthropic_api_key" status={apiKeys.anthropic}>
+              Get your API key from{" "}
+              <a href="https://console.anthropic.com/settings/keys" target="_blank" className="underline">
+                Anthropic Console
+              </a>
+            </ApiKeyInput>
+
+            <FormInput
+              title="Anthropic Model"
+              name="anthropic_model"
+              defaultValue={settings.anthropic_model}
+              placeholder={DEFAULT_ANTHROPIC_MODEL}
+            />
+
+            <small className="text-muted-foreground">Leave empty to use {DEFAULT_ANTHROPIC_MODEL}.</small>
           </>
         )}
 
