@@ -1,11 +1,17 @@
+import { DATE_ORDER_LABELS, DateOrder, DEFAULT_DATE_ORDER } from "@/lib/dates/check-issued-at"
 import { Category, Field, Project } from "@prisma/client"
 import { UNCERTAIN_FIELDS_KEY, uncertainFieldCodes } from "./schema"
+
+export function dateOrderSentence(order: DateOrder): string {
+  return `Dates on these documents are written ${DATE_ORDER_LABELS[order]}; return every date as ISO YYYY-MM-DD.`
+}
 
 export function buildLLMPrompt(
   promptTemplate: string,
   fields: Field[],
   categories: Category[] = [],
-  projects: Project[] = []
+  projects: Project[] = [],
+  dateOrder: DateOrder = DEFAULT_DATE_ORDER
 ) {
   let prompt = promptTemplate
 
@@ -35,6 +41,8 @@ export function buildLLMPrompt(
 
   prompt = prompt.replace("{categories.code}", categories.map((category) => `${category.code}`).join(", "))
   prompt = prompt.replace("{projects.code}", projects.map((project) => `${project.code}`).join(", "))
+
+  prompt += `\n\n${dateOrderSentence(dateOrder)}`
 
   const uncertainCodes = uncertainFieldCodes(fields)
   if (uncertainCodes.length > 0) {

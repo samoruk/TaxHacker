@@ -3,9 +3,10 @@ import { AnalyzeAttachment, loadAttachmentsForAI } from "@/ai/attachments"
 import { getLLMConfig } from "@/ai/llm-config"
 import { llmProviderName, LLMProvider } from "@/ai/llm-defaults"
 import { buildLLMPrompt } from "@/ai/prompt"
-import { fieldsToJsonSchema } from "@/ai/schema"
+import { fieldsToJsonSchema, uncertainFieldCodes } from "@/ai/schema"
 import { ActionState } from "@/lib/actions"
 import config from "@/lib/config"
+import { applyIssuedAtChecks, parseDateOrder } from "@/lib/dates/check-issued-at"
 import { getCategories } from "@/models/categories"
 import { DEFAULT_PROMPT_ANALYSE_NEW_FILE } from "@/models/defaults"
 import { getFields } from "@/models/fields"
@@ -117,11 +118,13 @@ export async function analyzeUnsortedFile(user: User, fileId: string): Promise<A
     return { success: false, error: "Failed to retrieve files: " + error }
   }
 
+  const dateOrder = parseDateOrder(settings.receipt_date_order)
   const prompt = buildLLMPrompt(
     settings.prompt_analyse_new_file || DEFAULT_PROMPT_ANALYSE_NEW_FILE,
     fields,
     categories,
-    projects
+    projects,
+    dateOrder
   )
 
   const schema = fieldsToJsonSchema(fields)
@@ -136,8 +139,14 @@ export async function analyzeUnsortedFile(user: User, fileId: string): Promise<A
     return { success: false, error: results.error }
   }
 
+  const output = applyIssuedAtChecks(results.data.output, {
+    eligible: uncertainFieldCodes(fields).includes("issuedAt"),
+    uploadedAt: file.createdAt,
+    order: dateOrder,
+  })
+
   const analysis: FileAnalysis = {
-    output: results.data.output,
+    output,
     tokensUsed: results.data.tokensUsed,
     provider: llmConfig.provider,
     model: results.data.model,
@@ -153,5 +162,5 @@ export async function analyzeUnsortedFile(user: User, fileId: string): Promise<A
     }
   }
 
-  return { success: true, data: { ...results.data, stored: stored !== null } }
+  return { success: true, data: { ...results.data, output, stored: stored !== null } }
 }

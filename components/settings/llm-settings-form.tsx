@@ -7,12 +7,19 @@ import { FormError } from "@/components/forms/error"
 import { FormInput, FormSelect, FormTextarea } from "@/components/forms/simple"
 import { Button } from "@/components/ui/button"
 import { Card, CardTitle } from "@/components/ui/card"
+import { DATE_ORDER_LABELS, DATE_ORDERS, parseDateOrder } from "@/lib/dates/check-issued-at"
 import { Field } from "@prisma/client"
 import { CircleCheckBig, Edit } from "lucide-react"
 import Link from "next/link"
 import { ReactNode, useActionState } from "react"
 
 export type ApiKeyStatus = "saved" | "env" | "none"
+
+const DATE_ORDER_ITEMS = DATE_ORDERS.map((order) => ({ code: order, name: capitalize(DATE_ORDER_LABELS[order]) }))
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
 
 const API_KEY_STATUS_TEXT: Record<ApiKeyStatus, string> = {
   saved: "configured (saved key)",
@@ -101,6 +108,18 @@ export default function LLMSettingsForm({
             <small className="text-muted-foreground">Leave empty to use {DEFAULT_ANTHROPIC_MODEL}.</small>
           </>
         )}
+
+        <div className="flex flex-col gap-1">
+          <FormSelect
+            title="Receipt date order"
+            name="receipt_date_order"
+            items={DATE_ORDER_ITEMS}
+            defaultValue={parseDateOrder(settings.receipt_date_order)}
+          />
+          <small className="text-muted-foreground">
+            How dates are printed on your receipts. The analysis returns ISO dates and flags dates that look wrong.
+          </small>
+        </div>
 
         <FormTextarea
           title="Prompt for File Analysis Form"

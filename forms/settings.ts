@@ -1,4 +1,5 @@
 import { LLM_PROVIDER_CODES } from "@/ai/llm-defaults"
+import { DATE_ORDERS } from "@/lib/dates/check-issued-at"
 import { randomHexColor } from "@/lib/utils"
 import { z } from "zod"
 
@@ -12,6 +13,7 @@ export const settingsFormSchema = z.object({
   anthropic_api_key: z.string().optional(),
   anthropic_model: z.string().max(128).optional(),
   prompt_analyse_new_file: z.string().optional(),
+  receipt_date_order: z.enum(DATE_ORDERS).optional(),
   is_welcome_message_hidden: z.string().optional(),
 })
 
