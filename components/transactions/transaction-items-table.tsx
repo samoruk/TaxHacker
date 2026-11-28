@@ -6,12 +6,22 @@ import {  formatCurrency } from "@/lib/utils"
 import { useState } from "react"
 
 
-type TransactionItems2Props = {  items?: TransactionItemFormValues[]}
+// both the transactionitems relation and extra.items store money in cents, like Transaction.total
+type TransactionItems2Props = { items?: TransactionItemFormValues[]; currencyCode?: string | null }
 
-export const TransactionItems2 = ({ items }: TransactionItems2Props) => {
+// Intl throws RangeError on an empty or non-ISO code (e.g. the seeded DOGE), so fall back to number plus literal code
+function formatItemAmount(cents: number, currencyCode?: string | null): string {
+  const amount = (cents / 100).toFixed(2)
+  if (!currencyCode) return amount
+  try {
+    return formatCurrency(cents, currencyCode)
+  } catch {
+    return `${amount} ${currencyCode}`
+  }
+}
+
+export const TransactionItems2 = ({ items, currencyCode }: TransactionItems2Props) => {
   const [showAddItem, setShowAddItem] = useState(false)
-
-  const currencyCode = "NZD" // Replace with your actual currency code
 
   return (
     <Card className="mt-4">
@@ -60,12 +70,12 @@ export const TransactionItems2 = ({ items }: TransactionItems2Props) => {
                   <TableCell>{field.unit || "-"}</TableCell>
                   <TableCell>
                     {field.unitPrice !== undefined
-                      ? formatCurrency(field.unitPrice, currencyCode!)
+                      ? formatItemAmount(field.unitPrice, currencyCode)
                       : "-"}
                   </TableCell>
                   <TableCell>
                     {field.total !== undefined
-                      ? formatCurrency(field.total, currencyCode!)
+                      ? formatItemAmount(field.total, currencyCode)
                       : "-"}
                   </TableCell>
                   

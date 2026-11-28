@@ -3,7 +3,6 @@ import { Field, Prisma, Transaction } from "@prisma/client"
 import { cache } from "react"
 import { getFields } from "./fields"
 import { deleteFile } from "./files"
-import { createTransactionItem } from "./transaction-items"
 
 export type TransactionData = {
   [key: string]: unknown
@@ -96,16 +95,22 @@ export const getTransactions = cache(
   }
 )
 
-export const getTransactionById = cache(async (id: string, userId: string): Promise<Transaction | null> => {
-  return await prisma.transaction.findUnique({
-    where: { id, userId },
-    include: {
-      category: true,
-      project: true,
-      items: true,
-    },
-  })
-})
+export type TransactionWithRelations = Prisma.TransactionGetPayload<{
+  include: { category: true; project: true; items: true }
+}>
+
+export const getTransactionById = cache(
+  async (id: string, userId: string): Promise<TransactionWithRelations | null> => {
+    return await prisma.transaction.findUnique({
+      where: { id, userId },
+      include: {
+        category: true,
+        project: true,
+        items: true,
+      },
+    })
+  }
+)
 
 export const createTransaction = async (userId: string, data: TransactionData): Promise<Transaction> => {
   const { standard, extra } = await splitTransactionDataExtraFields(data, userId)
@@ -131,28 +136,60 @@ export const createTransaction = async (userId: string, data: TransactionData): 
 
 export const updateTransaction = async (id: string, userId: string, data: TransactionData): Promise<Transaction> => {
   const { standard, extra } = await splitTransactionDataExtraFields(data, userId)
-  const items = data.items as any[] || []
+  const itemsData = (data as any).items as any[] | undefined
 
-  console.log("updateTransaction - transactionItems", JSON.stringify(items))
-  const transactionItems = items.map((item) =>  ({name: item.name, description: item.description, subCategory: item.subCategory, quantity: item.quantity, unit: item.unit, unitPrice: item.unitPrice, total: item.total}))
-  
-  // First delete existing items (if any), then create new ones
-  await prisma.transactionItem.deleteMany({
-    where: { transactionId: id }
-  })
-
-  return await prisma.transaction.update({
-    where: { id, userId },
-    data: {
-      ...standard,
-      extra: extra,
-      items: {
-        create: transactionItems,
+  // If items are provided in the update data, replace existing items
+  if (itemsData !== undefined) {
+    const transactionItems = itemsData.map((item) => ({
+      name: item.name,
+      description: item.description,
+      subCategory: item.subCategory,
+      quantity: item.quantity,
+      unit: item.unit,
+      unitPrice: item.unitPrice,
+      total: item.total,
+    }))
+    return await prisma.transaction.update({
+      where: { id, userId },
+      data: {
+        ...standard,
+        // extra.items mirrors the relation so a cleared list cannot come back through the Edit fallback
+        extra: { ...(extra as Prisma.InputJsonObject), items: itemsData as Prisma.InputJsonArray },
+        items: {
+          // remove all existing items, then create new ones atomically
+          deleteMany: {},
+          create: transactionItems,
+        },
       },
-    },
-    include: {
-      items: true,
-    },
+      include: {
+        items: true,
+      },
+    })
+  }
+
+  // the Edit form has no items input: carry extra.items forward, the restored rows keep items only there
+  return await prisma.$transaction(async (tx) => {
+    // row lock so a concurrent save cannot slip new items in between this read and the update
+    const rows = await tx.$queryRaw<{ extra: Prisma.JsonValue }[]>`
+      SELECT extra FROM transactions WHERE id = ${id}::uuid AND user_id = ${userId}::uuid FOR UPDATE
+    `
+    const currentExtra = rows[0]?.extra
+    const keptItems =
+      currentExtra && typeof currentExtra === "object" && !Array.isArray(currentExtra) ? currentExtra.items : undefined
+
+    return await tx.transaction.update({
+      where: { id, userId },
+      data: {
+        ...standard,
+        extra:
+          keptItems === undefined
+            ? extra
+            : { ...(extra as Prisma.InputJsonObject), items: keptItems as Prisma.InputJsonValue },
+      },
+      include: {
+        items: true,
+      },
+    })
   })
 }
 

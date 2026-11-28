@@ -8,7 +8,7 @@ import { FormSelectProject } from "@/components/forms/select-project"
 import { FormSelectType } from "@/components/forms/select-type"
 import { FormInput, FormTextarea } from "@/components/forms/simple"
 import { Button } from "@/components/ui/button"
-import { Category, Currency, Field, Project, Transaction } from "@prisma/client"
+import { Category, Currency, Field, Project, Transaction, TransactionItem } from "@prisma/client"
 import { format } from "date-fns"
 import { Loader2 } from "lucide-react"
 import { useRouter } from "next/navigation"
@@ -24,7 +24,7 @@ export default function TransactionEditForm({
   fields,
   settings,
 }: {
-  transaction: Transaction
+  transaction: Transaction & { items?: TransactionItem[] }
   categories: Category[]
   projects: Project[]
   currencies: Currency[]
@@ -52,10 +52,26 @@ export default function TransactionEditForm({
     note: transaction.note || "",
     //items: transaction.extra?.["items"] || [],
     ...extraFields.reduce((acc, field) => {
-      acc[field.code] = transaction.extra?.[field.code as keyof typeof transaction.extra] || ""
+      acc[field.code] = transaction.extra?.[field.code as keyof typeof transaction.extra] ?? ""
       return acc
     }, {} as Record<string, any>),
   })
+
+  const extraItems = (transaction.extra as Record<string, unknown> | null)?.items
+  // relation rows win once they exist; restored transactions keep items only in extra.items
+  const items: TransactionItemFormValues[] = transaction.items?.length
+    ? transaction.items.map((item) => ({
+        name: item.name,
+        description: item.description ?? undefined,
+        subCategory: item.subCategory ?? undefined,
+        quantity: item.quantity,
+        unit: item.unit ?? undefined,
+        unitPrice: item.unitPrice ?? undefined,
+        total: item.total ?? undefined,
+      }))
+    : Array.isArray(extraItems)
+      ? (extraItems as TransactionItemFormValues[])
+      : []
 
   const fieldMap = useMemo(() => {
     return fields.reduce(
@@ -158,19 +174,18 @@ export default function TransactionEditForm({
       </div>
 
       <FormTextarea title={fieldMap.note.name} name="note" defaultValue={formData.note} className="h-24" />
-      {extraFields.map((field) => (
-        field.code != "items" ?
-        <FormInput
-          key={field.code}
-          type="text"
-          title={field.name}
-          name={field.code}
-          defaultValue={formData[field.code as keyof typeof formData] || ""}
-        />
-        : <TransactionItems2
-            items={formData[field.code as keyof typeof formData] as unknown as TransactionItemFormValues[]}
+      {extraFields
+        .filter((field) => field.code !== "items")
+        .map((field) => (
+          <FormInput
+            key={field.code}
+            type="text"
+            title={field.name}
+            name={field.code}
+            defaultValue={formData[field.code as keyof typeof formData] ?? ""}
           />
-      ))}
+        ))}
+      {items.length > 0 && <TransactionItems2 items={items} currencyCode={formData.currencyCode} />}
 
       <div className="flex justify-between space-x-4 pt-6">
         <Button type="button" onClick={handleDelete} variant="destructive" disabled={isDeleting}>
