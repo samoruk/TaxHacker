@@ -2,6 +2,7 @@
 
 import { deleteTransactionFileAction, uploadTransactionFilesAction } from "@/app/(app)/transactions/actions"
 import { FilePreview, FileWithoutAnalysis } from "@/components/files/preview"
+import { reportUploadIssues } from "@/components/files/upload-feedback"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import config from "@/lib/config"
@@ -17,20 +18,29 @@ export default function TransactionFiles({
   files: FileWithoutAnalysis[]
 }) {
   const [isUploading, setIsUploading] = useState(false)
+  const [uploadError, setUploadError] = useState("")
 
   const handleDeleteFile = async (fileId: string) => {
-    await deleteTransactionFileAction(transaction.id, fileId)
+    const result = await deleteTransactionFileAction(transaction.id, fileId)
+    if (!result.success) setUploadError(result.error ?? "Failed to remove the file")
   }
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!e.target.files || e.target.files.length === 0) return
     setIsUploading(true)
-    if (e.target.files && e.target.files.length > 0) {
-      const formData = new FormData()
-      formData.append("transactionId", transaction.id)
-      for (let i = 0; i < e.target.files.length; i++) {
-        formData.append("files", e.target.files[i])
-      }
-      await uploadTransactionFilesAction(formData)
+    setUploadError("")
+    const formData = new FormData()
+    formData.append("transactionId", transaction.id)
+    for (let i = 0; i < e.target.files.length; i++) {
+      formData.append("files", e.target.files[i])
+    }
+    // cleared so picking the same file again after a refusal still fires onChange
+    e.target.value = ""
+    try {
+      const result = await uploadTransactionFilesAction(formData)
+      reportUploadIssues(result.data)
+      if (!result.success) setUploadError(result.error || "Upload failed")
+    } finally {
       setIsUploading(false)
     }
   }
@@ -70,6 +80,7 @@ export default function TransactionFiles({
               <Upload className="w-8 h-8 text-gray-400" />
               <p className="text-sm text-gray-500">Add more files to this invoice</p>
               <p className="text-xs text-gray-500">(or just drop them on this page)</p>
+              {uploadError && <p className="text-xs text-red-500">⚠️ {uploadError}</p>}
             </>
           )}
           <input

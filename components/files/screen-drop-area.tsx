@@ -3,6 +3,7 @@
 import { useNotification } from "@/app/(app)/context"
 import { uploadFilesAction } from "@/app/(app)/files/actions"
 import { uploadTransactionFilesAction } from "@/app/(app)/transactions/actions"
+import { reportUploadIssues } from "@/components/files/upload-feedback"
 import { AlertCircle, CloudUpload, Loader2 } from "lucide-react"
 import { useParams, useRouter } from "next/navigation"
 import { startTransition, useCallback, useEffect, useRef, useState } from "react"
@@ -82,6 +83,7 @@ export default function ScreenDropArea({ children }: { children: React.ReactNode
               ? await uploadTransactionFilesAction(formData)
               : await uploadFilesAction(formData)
 
+            reportUploadIssues(result.data)
             if (result.success) {
               showNotification({ code: "sidebar.unsorted", message: "new" })
               setTimeout(() => showNotification({ code: "sidebar.unsorted", message: "" }), 3000)
@@ -152,11 +154,15 @@ export default function ScreenDropArea({ children }: { children: React.ReactNode
       )}
 
       {uploadError && (
-        <div className="fixed inset-0 bg-opacity-20 backdrop-blur-sm z-50 flex items-center justify-center">
+        <div
+          className="fixed inset-0 bg-opacity-20 backdrop-blur-sm z-50 flex items-center justify-center"
+          onClick={() => setUploadError("")}
+        >
           <div className="bg-white dark:bg-gray-800 p-8 rounded-lg shadow-xl text-center">
             <AlertCircle className="h-16 w-16 mx-auto mb-4 text-red-500" />
             <h3 className="text-xl font-semibold mb-2">Upload Error</h3>
             <p className="text-gray-600 dark:text-gray-400">{uploadError}</p>
+            <p className="mt-2 text-xs text-gray-500">Click anywhere to dismiss</p>
           </div>
         </div>
       )}

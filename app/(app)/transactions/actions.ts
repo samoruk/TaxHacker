@@ -9,22 +9,39 @@ import {
   getUserUploadsDirectory,
   isEnoughStorageToUploadFile,
 } from "@/lib/files"
+import { DUPLICATE_FOUND, splitConfirmDuplicate } from "@/lib/duplicates/confirm"
+import { discardStoredFiles, storeUploadedFiles } from "@/lib/files/upload"
+import { UploadResult, uploadOutcome } from "@/lib/files/upload-result"
+import { bulkUpdateSchema } from "@/lib/transactions/bulk-patch"
 import { updateField } from "@/models/fields"
-import { createFile, deleteFile } from "@/models/files"
+import { unlinkStoredFile } from "@/models/files"
 import {
+  appendTransactionFiles,
   bulkDeleteTransactions,
+  bulkUpdateTransactions,
+  BulkUpdateResult,
+  checkDuplicateTransaction,
   createTransaction,
   deleteTransaction,
+  detachTransactionFile,
   getTransactionById,
   updateTransaction,
-  updateTransactionFiles,
 } from "@/models/transactions"
 import { updateUser } from "@/models/users"
-import { Transaction } from "@prisma/client"
-import { randomUUID } from "crypto"
-import { mkdir, writeFile } from "fs/promises"
+import { Transaction, User } from "@prisma/client"
 import { revalidatePath } from "next/cache"
-import path from "path"
+
+// the rows are already committed, so a failure here is logged instead of reporting the delete as failed
+async function unlinkDeletedFiles(user: User, files: { path: string }[]): Promise<void> {
+  if (!files.length) return
+  try {
+    for (const file of files) await unlinkStoredFile(user, file)
+    const storageUsed = await getDirectorySize(await getUserUploadsDirectory(user))
+    await updateUser(user.id, { storageUsed })
+  } catch (error) {
+    console.error("Failed to clean up deleted transaction files:", error)
+  }
+}
 
 export async function createTransactionAction(
   _prevState: ActionState<Transaction> | null,
@@ -32,10 +49,16 @@ export async function createTransactionAction(
 ): Promise<ActionState<Transaction>> {
   try {
     const user = await getCurrentUser()
-    const validatedForm = transactionFormSchema.safeParse(Object.fromEntries(formData.entries()))
+    const { confirmed, entries } = splitConfirmDuplicate(formData)
+    const validatedForm = transactionFormSchema.safeParse(entries)
 
     if (!validatedForm.success) {
       return { success: false, error: validatedForm.error.message }
+    }
+
+    if (!confirmed) {
+      const duplicates = await checkDuplicateTransaction(user.id, validatedForm.data)
+      if (duplicates) return { success: false, error: DUPLICATE_FOUND, duplicates }
     }
 
     const transaction = await createTransaction(user.id, validatedForm.data)
@@ -80,7 +103,8 @@ export async function deleteTransactionAction(
     const transaction = await getTransactionById(transactionId, user.id)
     if (!transaction) throw new Error("Transaction not found")
 
-    await deleteTransaction(transaction.id, user.id)
+    const { files } = await deleteTransaction(transaction.id, user.id)
+    await unlinkDeletedFiles(user, files)
 
     revalidatePath("/transactions")
 
@@ -100,33 +124,26 @@ export async function deleteTransactionFileAction(
   }
 
   const user = await getCurrentUser()
-  const transaction = await getTransactionById(transactionId, user.id)
-  if (!transaction) {
-    return { success: false, error: "Transaction not found" }
+  const result = await detachTransactionFile(transactionId, user.id, fileId)
+  if (!result.detached) {
+    return { success: false, error: result.error }
   }
-
-  await updateTransactionFiles(
-    transactionId,
-    user.id,
-    transaction.files ? (transaction.files as string[]).filter((id) => id !== fileId) : []
-  )
-
-  await deleteFile(fileId, user.id)
+  if (result.file) await unlinkStoredFile(user, result.file)
 
   // Update user storage used
   const storageUsed = await getDirectorySize(await getUserUploadsDirectory(user))
   await updateUser(user.id, { storageUsed })
 
   revalidatePath(`/transactions/${transactionId}`)
-  return { success: true, data: transaction }
+  return { success: true, data: result.transaction }
 }
 
-export async function uploadTransactionFilesAction(formData: FormData): Promise<ActionState<Transaction>> {
+export async function uploadTransactionFilesAction(formData: FormData): Promise<ActionState<UploadResult>> {
   try {
-    const transactionId = formData.get("transactionId") as string
-    const files = formData.getAll("files") as File[]
+    const transactionId = formData.get("transactionId")
+    const entries = formData.getAll("files")
 
-    if (!files || !transactionId) {
+    if (!entries.length || typeof transactionId !== "string" || !transactionId) {
       return { success: false, error: "No files or transaction ID provided" }
     }
 
@@ -138,74 +155,77 @@ export async function uploadTransactionFilesAction(formData: FormData): Promise<
 
     const userUploadsDirectory = await getUserUploadsDirectory(user)
 
-    const totalFileSize = files.reduce((acc, file) => acc + file.size, 0)
+    const totalFileSize = entries.reduce((acc, file) => acc + (file instanceof File ? file.size : 0), 0)
     if (!isEnoughStorageToUploadFile(user, totalFileSize)) {
       return { success: false, error: `Insufficient storage to upload new files` }
     }
 
-    const fileRecords = await Promise.all(
-      files.map(async (file) => {
-        const fileUuid = randomUUID()
-        const relativeFilePath = await getTransactionFileUploadPath(fileUuid, file.name, transaction)
-        const arrayBuffer = await file.arrayBuffer()
-        const buffer = Buffer.from(arrayBuffer)
-
-        const fullFilePath = path.join(userUploadsDirectory, relativeFilePath)
-        await mkdir(path.dirname(fullFilePath), { recursive: true })
-
-        console.log("userUploadsDirectory", userUploadsDirectory)
-        console.log("relativeFilePath", relativeFilePath)
-        console.log("fullFilePath", fullFilePath)
-
-        await writeFile(fullFilePath, buffer)
-
-        // Create file record in database
-        const fileRecord = await createFile(user.id, {
-          id: fileUuid,
-          filename: file.name,
-          path: relativeFilePath,
-          mimetype: file.type,
-          isReviewed: true,
-          metadata: {
-            size: file.size,
-            lastModified: file.lastModified,
-          },
-        })
-
-        return fileRecord
-      })
-    )
-
-    // Update invoice with the new file ID
-    await updateTransactionFiles(
+    const { stored, ...result } = await storeUploadedFiles({
+      userId: user.id,
+      uploadsDirectory: userUploadsDirectory,
+      entries,
+      relativePathFor: (fileId, filename) => getTransactionFileUploadPath(fileId, filename, transaction),
+      isReviewed: true,
       transactionId,
-      user.id,
-      transaction.files
-        ? [...(transaction.files as string[]), ...fileRecords.map((file) => file.id)]
-        : fileRecords.map((file) => file.id)
-    )
+    })
 
-    // Update user storage used
-    const storageUsed = await getDirectorySize(await getUserUploadsDirectory(user))
-    await updateUser(user.id, { storageUsed })
+    if (stored.length) {
+      try {
+        await appendTransactionFiles(
+          transactionId,
+          user.id,
+          stored.map((file) => file.id)
+        )
+      } catch (error) {
+        // the transaction was deleted meanwhile or the write failed: staged rows and bytes would be orphans
+        await discardStoredFiles(user.id, userUploadsDirectory, stored)
+        throw error
+      }
 
-    revalidatePath(`/transactions/${transactionId}`)
-    return { success: true }
+      const storageUsed = await getDirectorySize(userUploadsDirectory)
+      await updateUser(user.id, { storageUsed })
+      revalidatePath(`/transactions/${transactionId}`)
+    }
+
+    return { ...uploadOutcome(result), data: result }
   } catch (error) {
     console.error("Upload error:", error)
-    return { success: false, error: `File upload failed: ${error}` }
+    return { success: false, error: "File upload failed" }
   }
 }
 
 export async function bulkDeleteTransactionsAction(transactionIds: string[]) {
   try {
     const user = await getCurrentUser()
-    await bulkDeleteTransactions(transactionIds, user.id)
+    const { files } = await bulkDeleteTransactions(transactionIds, user.id)
+    await unlinkDeletedFiles(user, files)
     revalidatePath("/transactions")
     return { success: true }
   } catch (error) {
     console.error("Failed to delete transactions:", error)
     return { success: false, error: "Failed to delete transactions" }
+  }
+}
+
+export async function bulkUpdateTransactionsAction(
+  transactionIds: string[],
+  patch: unknown
+): Promise<ActionState<BulkUpdateResult>> {
+  try {
+    const user = await getCurrentUser()
+    const validated = bulkUpdateSchema.safeParse({ ids: transactionIds, patch })
+    if (!validated.success) {
+      return { success: false, error: validated.error.issues.map((issue) => issue.message).join("; ") }
+    }
+
+    const result = await bulkUpdateTransactions(validated.data.ids, user.id, validated.data.patch)
+    revalidatePath("/transactions")
+    return { success: true, data: result }
+  } catch (error) {
+    console.error("Failed to update transactions:", error)
+    const message = error instanceof Error ? error.message : ""
+    const known = ["Unknown category", "Unknown project"].includes(message)
+    return { success: false, error: known ? message : "Failed to update transactions" }
   }
 }
 

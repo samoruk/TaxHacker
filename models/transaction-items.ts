@@ -1,5 +1,22 @@
 import { prisma } from "@/lib/db"
-import { TransactionItem } from "@prisma/client"
+import { fullPathForFile } from "@/lib/files"
+import { sha256Hex } from "@/lib/files/hash"
+import { orphanFileIds } from "@/lib/files/hash-holder"
+import { planRename, ProductItemRow } from "@/lib/items/aggregate"
+import {
+  itemDataLockKey,
+  itemFillWrites,
+  ItemRebuildResult,
+  planFileHashes,
+  planItemRebuild,
+  planLegacyRename,
+} from "@/lib/items/rebuild"
+import { chunk } from "@/lib/utils"
+import { Prisma, TransactionItem, User } from "@prisma/client"
+import { readFile } from "fs/promises"
+
+const REBUILD_TIMEOUT_MS = 120_000
+const ITEM_QUERY_BATCH = 1000
 
 export type TransactionItemData = {
   name: string
@@ -7,8 +24,11 @@ export type TransactionItemData = {
   subCategory?: string
   quantity?: number
   unit?: string
-  unitPrice?: number
-  total?: number
+  unitPrice?: number | null
+  total?: number | null
+  productName?: string | null
+  packSize?: number | null
+  packUnit?: string | null
 }
 
 export const getTransactionItems = async (transactionId: string): Promise<TransactionItem[]> => {
@@ -16,6 +36,98 @@ export const getTransactionItems = async (transactionId: string): Promise<Transa
     where: { transactionId },
     orderBy: { createdAt: "asc" },
   })
+}
+
+// batched so a large export filter never exceeds the Postgres bind parameter limit
+export const getItemsForTransactions = async (userId: string, transactionIds: string[]): Promise<TransactionItem[]> => {
+  const items: TransactionItem[] = []
+  for (const batch of chunk(transactionIds, ITEM_QUERY_BATCH)) {
+    items.push(
+      ...(await prisma.transactionItem.findMany({
+        where: { transactionId: { in: batch }, transaction: { userId } },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      }))
+    )
+  }
+  return items
+}
+
+export const getProductItemRows = async (userId: string): Promise<ProductItemRow[]> => {
+  const items = await prisma.transactionItem.findMany({
+    where: { transaction: { userId } },
+    select: {
+      id: true,
+      transactionId: true,
+      name: true,
+      productName: true,
+      quantity: true,
+      unit: true,
+      unitPrice: true,
+      total: true,
+      packSize: true,
+      packUnit: true,
+      transaction: { select: { merchant: true, issuedAt: true, currencyCode: true } },
+    },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  })
+  return items.map(({ transaction, ...item }) => ({ ...item, ...transaction }))
+}
+
+// rename and rebuild serialise per user: either one sees the other's committed rows, never a half-planned state
+async function lockItemData(tx: Prisma.TransactionClient, userId: string): Promise<void> {
+  // selected through FROM so the result has a column Prisma can read instead of a void value
+  await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${itemDataLockKey(userId)}))`
+}
+
+export type RenameProductResult = { productKey: string; renamed: number; merged: boolean }
+
+export const renameProduct = async (
+  userId: string,
+  fromKey: string,
+  newName: string
+): Promise<{ success: true; data: RenameProductResult } | { success: false; error: string }> => {
+  return await prisma.$transaction(
+    async (tx) => {
+      await lockItemData(tx, userId)
+      // extra.items of item-less transactions is rewritten below, so a concurrent edit must not interleave
+      await tx.$queryRaw`SELECT id FROM transactions WHERE user_id = ${userId}::uuid ORDER BY id FOR UPDATE`
+      const rows = await tx.transactionItem.findMany({
+        where: { transaction: { userId } },
+        select: {
+          id: true,
+          transactionId: true,
+          name: true,
+          productName: true,
+          transaction: { select: { issuedAt: true } },
+        },
+      })
+      const plan = planRename(
+        rows.map(({ transaction, ...row }) => ({ ...row, issuedAt: transaction.issuedAt })),
+        fromKey,
+        newName
+      )
+      if (!plan.ok) return { success: false, error: plan.error }
+
+      const itemless = await tx.transaction.findMany({
+        where: { userId, items: { none: {} } },
+        select: { id: true, extra: true },
+      })
+      for (const { id, extra } of planLegacyRename(itemless, rows, fromKey, plan.productName)) {
+        await tx.transaction.update({ where: { id, userId }, data: { extra: extra as Prisma.InputJsonValue } })
+      }
+
+      let renamed = 0
+      for (const ids of chunk(plan.ids, ITEM_QUERY_BATCH)) {
+        const result = await tx.transactionItem.updateMany({
+          where: { id: { in: ids }, transaction: { userId } },
+          data: { productName: plan.productName },
+        })
+        renamed += result.count
+      }
+      return { success: true, data: { productKey: plan.productKey, renamed, merged: plan.merged } }
+    },
+    { timeout: 60_000 }
+  )
 }
 
 export const createTransactionItem = async (
@@ -51,4 +163,122 @@ export const deleteTransactionItems = async (transactionId: string): Promise<num
     where: { transactionId },
   })
   return result.count
+}
+
+// file bytes are hashed before the DB transaction so disk reads do not hold its locks
+async function hashUnhashedFiles(user: User): Promise<{ computed: Map<string, string>; unreadable: number }> {
+  const files = await prisma.file.findMany({
+    where: { userId: user.id, contentHash: null },
+    select: { id: true, path: true },
+  })
+  const computed = new Map<string, string>()
+  let unreadable = 0
+  for (const file of files) {
+    try {
+      computed.set(file.id, sha256Hex(await readFile(await fullPathForFile(user, file))))
+    } catch (error) {
+      console.error(`Rebuild could not read file ${file.id}:`, error)
+      unreadable++
+    }
+  }
+  return { computed, unreadable }
+}
+
+export const rebuildItemData = async (user: User): Promise<ItemRebuildResult> => {
+  const { computed, unreadable } = await hashUnhashedFiles(user)
+
+  return await prisma.$transaction(
+    async (tx) => {
+      await lockItemData(tx, user.id)
+      // locks the user's transactions so a concurrent item save cannot land between the plan and its writes
+      await tx.$queryRaw`SELECT id FROM transactions WHERE user_id = ${user.id}::uuid ORDER BY id FOR UPDATE`
+      const transactions = await tx.transaction.findMany({
+        where: { userId: user.id },
+        select: { id: true, extra: true, files: true },
+      })
+      const items = await tx.transactionItem.findMany({
+        where: { transaction: { userId: user.id } },
+        select: {
+          id: true,
+          transactionId: true,
+          name: true,
+          quantity: true,
+          unit: true,
+          unitPrice: true,
+          total: true,
+          productName: true,
+          packSize: true,
+          packUnit: true,
+        },
+      })
+      const files = await tx.file.findMany({
+        where: { userId: user.id },
+        select: { id: true, filename: true, createdAt: true, contentHash: true, isReviewed: true },
+      })
+
+      const plan = planItemRebuild(transactions, items, files)
+      const orphans = orphanFileIds(
+        files,
+        transactions.map((transaction) => transaction.files),
+        new Date()
+      )
+      const hashes = planFileHashes(files, computed, orphans)
+
+      const rows: Prisma.TransactionItemCreateManyInput[] = plan.create.flatMap(({ transactionId, items }) =>
+        items.map((item) => ({
+          transactionId,
+          name: item.name,
+          description: item.description,
+          subCategory: item.subCategory,
+          quantity: item.quantity ?? undefined,
+          unit: item.unit,
+          unitPrice: item.unitPrice,
+          total: item.total,
+          productName: item.productName,
+          packSize: item.packSize,
+          packUnit: item.packUnit,
+        }))
+      )
+      const created = rows.length > 0 ? (await tx.transactionItem.createMany({ data: rows })).count : 0
+
+      let itemsFilled = 0
+      for (const fill of plan.fill) {
+        let written = 0
+        for (const { where, data } of itemFillWrites(fill)) {
+          written += (await tx.transactionItem.updateMany({ where, data })).count
+        }
+        if (written > 0) itemsFilled++
+      }
+
+      // an orphan only gives up its hash here; its row and bytes stay
+      for (const { id, contentHash } of hashes.release) {
+        await tx.file.updateMany({ where: { id, userId: user.id, contentHash }, data: { contentHash: null } })
+      }
+      let filesHashed = 0
+      for (const { id, contentHash } of hashes.assign) {
+        const result = await tx.file.updateMany({
+          where: { id, userId: user.id, contentHash: null },
+          data: { contentHash },
+        })
+        filesHashed += result.count
+      }
+
+      const filenames = new Map(files.map((file) => [file.id, file.filename]))
+      return {
+        transactionsWithNewItems: created > 0 ? plan.create.length : 0,
+        itemsCreated: created,
+        itemsFilled,
+        filesHashed,
+        unreadableFiles: unreadable,
+        duplicateFiles: hashes.duplicates.map(({ id, sameAs, heldBefore }) => ({
+          id,
+          filename: filenames.get(id) ?? "",
+          sameAs,
+          sameAsFilename: filenames.get(sameAs) ?? "",
+          heldBefore,
+        })),
+      }
+    },
+    { timeout: REBUILD_TIMEOUT_MS }
+  )
 }

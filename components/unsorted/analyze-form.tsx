@@ -11,7 +11,10 @@ import { FormSelectCurrency } from "@/components/forms/select-currency"
 import { FormSelectProject } from "@/components/forms/select-project"
 import { FormSelectType } from "@/components/forms/select-type"
 import { FormInput, FormTextarea } from "@/components/forms/simple"
+import { DuplicateModal } from "@/components/transactions/duplicate-modal"
 import { ITEM_TEXT_LIMITS } from "@/forms/transaction-items"
+import { withConfirmDuplicate } from "@/lib/duplicates/confirm"
+import type { DuplicateCheck } from "@/lib/duplicates/match"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { AnalyzeJob, StoredAnalysis, useAnalyzeJob, useAnalyzeQueue } from "@/components/unsorted/analyze-queue"
@@ -75,7 +78,7 @@ function sanitizeItems(value: unknown): AnalyzedItem[] {
   if (!Array.isArray(value)) return []
   return value.flatMap((item) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) return []
-    const { name, description, subCategory, unit, ...rest } = item as Record<string, unknown>
+    const { name, description, subCategory, unit, productName, ...rest } = item as Record<string, unknown>
     const trimmedName = typeof name === "string" ? name.trim().slice(0, ITEM_TEXT_LIMITS.name) : ""
     if (!trimmedName) return []
     return [
@@ -85,6 +88,7 @@ function sanitizeItems(value: unknown): AnalyzedItem[] {
         description: truncateText(description, ITEM_TEXT_LIMITS.description),
         subCategory: truncateText(subCategory, ITEM_TEXT_LIMITS.subCategory),
         unit: truncateText(unit, ITEM_TEXT_LIMITS.unit),
+        productName: truncateText(productName, ITEM_TEXT_LIMITS.productName),
       },
     ]
   })
@@ -141,6 +145,9 @@ export default function AnalyzeForm({
   const [deleteState, deleteAction, isDeleting] = useActionState(deleteUnsortedFileAction, null)
   const [isSaving, setIsSaving] = useState(false)
   const [saveError, setSaveError] = useState("")
+  const savingRef = useRef(false)
+  const [duplicateCheck, setDuplicateCheck] = useState<DuplicateCheck | null>(null)
+  const duplicateSnapshotRef = useRef<FormData | null>(null)
 
   const fieldMap = useMemo(() => {
     return fields.reduce(
@@ -236,20 +243,45 @@ export default function AnalyzeForm({
   jobRef.current = analyzeJob
   const isAnalyzing = analyzeJob.status === "queued" || analyzeJob.status === "running"
 
-  async function saveAsTransaction(formData: FormData) {
+  function dispatchSave(formData: FormData, snapshot: FormData) {
+    // a ref, not state: a double click lands before the re-render that disables the button
+    if (savingRef.current) return
+    savingRef.current = true
     setSaveError("")
     setIsSaving(true)
     startTransition(async () => {
-      const result = await saveFileAsTransactionAction(null, formData)
-      setIsSaving(false)
-
-      if (result.success) {
-        showNotification({ code: "sidebar.transactions", message: "new" })
-        setTimeout(() => showNotification({ code: "sidebar.transactions", message: "" }), 3000)
-      } else {
-        setSaveError(result.error ? result.error : "Something went wrong...")
+      try {
+        const result = await saveFileAsTransactionAction(null, formData)
+        if (result.success) {
+          setDuplicateCheck(null)
+          showNotification({ code: "sidebar.transactions", message: "new" })
+          setTimeout(() => showNotification({ code: "sidebar.transactions", message: "" }), 3000)
+        } else if (result.duplicates) {
+          duplicateSnapshotRef.current = snapshot
+          setDuplicateCheck(result.duplicates)
+        } else {
+          setDuplicateCheck(null)
+          setSaveError(result.error ? result.error : "Something went wrong...")
+        }
+      } finally {
+        savingRef.current = false
+        setIsSaving(false)
       }
     })
+  }
+
+  function saveAsTransaction(formData: FormData) {
+    dispatchSave(formData, formData)
+  }
+
+  function saveAnyway() {
+    const snapshot = duplicateSnapshotRef.current
+    if (snapshot) dispatchSave(withConfirmDuplicate(snapshot), snapshot)
+  }
+
+  function cancelDuplicate() {
+    duplicateSnapshotRef.current = null
+    setDuplicateCheck(null)
   }
 
   return (
@@ -493,6 +525,12 @@ export default function AnalyzeForm({
           {saveError && <FormError>⚠️ {saveError}</FormError>}
         </div>
       </form>
+      <DuplicateModal
+        duplicates={duplicateCheck}
+        isSaving={isSaving}
+        onSaveAnyway={saveAnyway}
+        onCancel={cancelDuplicate}
+      />
     </>
   )
 }

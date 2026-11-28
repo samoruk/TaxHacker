@@ -2,6 +2,7 @@
 
 import { useNotification } from "@/app/(app)/context"
 import { uploadFilesAction } from "@/app/(app)/files/actions"
+import { reportUploadIssues } from "@/components/files/upload-feedback"
 import { Button } from "@/components/ui/button"
 import config from "@/lib/config"
 import { Loader2 } from "lucide-react"
@@ -25,10 +26,13 @@ export function UploadButton({ children, ...props }: { children: React.ReactNode
       for (let i = 0; i < e.target.files.length; i++) {
         formData.append("files", e.target.files[i])
       }
+      // cleared so picking the same file again after a refusal still fires onChange
+      e.target.value = ""
 
       // Submit the files using the server action
       startTransition(async () => {
         const result = await uploadFilesAction(formData)
+        reportUploadIssues(result.data)
         if (result.success) {
           showNotification({ code: "sidebar.unsorted", message: "new" })
           setTimeout(() => showNotification({ code: "sidebar.unsorted", message: "" }), 3000)
