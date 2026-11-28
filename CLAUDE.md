@@ -5,6 +5,8 @@
 - `npm run build` - Build for production (runs prisma generate first)
 - `npm run start` - Start production server (runs migrations and seed)
 - `npm run lint` - Run Next.js linter
+- `npm test` - Run unit tests (Vitest)
+- `npm run typecheck:test` - Type-check test files (excluded from the app tsconfig)
 - `npx prettier --write .` - Format code with Prettier
 
 ## Database
@@ -21,6 +23,7 @@
 - Use React functional components with explicit return types
 - Handle errors with try/catch blocks; propagate error objects
 - For async operations, return {success, data, error} pattern
+- Tested logic lives in pure modules under `lib/**` and `ai/**` (no DB), with `*.test.ts` beside them
 
 ## React & Next.js
 - Use Next.js App Router and Server Components where appropriate

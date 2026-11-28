@@ -58,6 +58,20 @@ Analysis runs on OpenAI (`gpt-4o-mini`) or Anthropic Claude (default model `clau
 - **Analyze all** on the Unsorted page analyzes every file that has no result yet, three at a time, and fills each form for review; nothing is saved as a transaction until you press Save
 - each analysis result is stored with its file, so leaving the page or reloading keeps the filled forms and does not bill the analysis again; **Re-analyze with AI** runs it once more on purpose, and saving the transaction clears the stored result
 - the model flags header fields it is unsure about (merchant, date, total, ...) with a short reason above the Save button; editing the field or dismissing the flag clears it
+- **Receipt date order** under Settings → LLM (DD/MM/YYYY by default, or MM/DD, YYYY/MM/DD) tells the model how to read dates and asks for ISO dates back; a date that is not real, in the future, older than three years, or that looks like a swapped day and month is flagged for review
+
+#### Line items, prices and duplicates
+
+These features are aimed at grocery receipts and work with line items (the `items` field; new accounts get it with a prompt).
+
+- each line item gets a standard product name, pack size and unit (g, ml or each); the model fills them for new receipts, and a rules parser fills what is missing from the printed name, so a price per kg, L or each can be shown
+- **Items** in the sidebar lists every product with times bought, total spent and the best price per kg/L/each by store; a product page shows its purchase history and a per-store summary, and has a Rename form; renaming to an existing name merges the two
+- a **Probably due** list on the Items page shows products bought on at least three different days whose usual gap has nearly passed, with the cheapest recent store; products not bought for a long time are listed separately as lapsed
+- **Edit…** in the bulk menu of the transactions list sets or shifts the date of the selected transactions (or moves them to another month keeping the day) and sets category, project, merchant or type in one go
+- **Export line items (CSV)** in the export dialog writes one row per item with the same filters as the transactions export, including pack and price per kg/L/each
+- uploading a file whose bytes are already stored is refused with a link to the existing file; saving a transaction that matches an existing one (same currency, total within a cent, date within a day, similar merchant) shows both and asks "Save anyway" or "Cancel"
+- **Take photo** (phones only) opens the camera, downscales the shot in the browser and uploads it straight to Unsorted, so the photo does not stay in the phone's gallery
+- **Rebuild item data** under Settings → Backups creates item rows for older transactions that have items only in their extra data, fills missing product names and packs, and hashes old files for the duplicate check; backups now include line items, and a restore runs the rebuild afterwards
 
 ### `2` Multi-currency support with automatic conversion (even for crypto)
 
@@ -198,6 +212,16 @@ npm run dev
 ```
 
 Visit `http://localhost:7331` to see your local instance of TaxHacker.
+
+Unit tests use [Vitest](https://vitest.dev/) and cover the pure modules under `lib/` and `ai/`; they need no database:
+
+```bash
+# Run the unit tests
+npm test
+
+# Type-check the test files (the app build leaves them out)
+npm run typecheck:test
+```
 
 For a production build, instead of `npm run dev` use the following commands:
 
