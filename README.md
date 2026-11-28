@@ -51,6 +51,14 @@ Take a photo on upload or a PDF and TaxHacker will automatically recognise, cate
 
 TaxHacker recognizes a wide variety of documents including store receipts, restaurant bills, invoices, bank checks, letters, even handwritten receipts.
 
+#### AI provider: OpenAI or Anthropic
+
+Analysis runs on OpenAI (`gpt-4o-mini`) or Anthropic Claude (default model `claude-opus-5-5`). Pick the provider under **Settings → LLM**, paste the key for it there (a saved key is never shown again; leave the field empty to keep it), and for Anthropic optionally set another model name. Keys can also come from the `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` environment variables; a key saved in settings wins. The first-run self-hosted setup page asks only for an OpenAI key, so to use Anthropic set the provider and key in Settings → LLM afterwards.
+
+- **Analyze all** on the Unsorted page analyzes every file that has no result yet, three at a time, and fills each form for review; nothing is saved as a transaction until you press Save
+- each analysis result is stored with its file, so leaving the page or reloading keeps the filled forms and does not bill the analysis again; **Re-analyze with AI** runs it once more on purpose, and saving the transaction clears the stored result
+- the model flags header fields it is unsure about (merchant, date, total, ...) with a short reason above the Save button; editing the field or dismissing the flag clears it
+
 ### `2` Multi-currency support with automatic conversion (even for crypto)
 
 ![Currency Conversion](docs/screenshots/currency_conversion.png)
@@ -151,6 +159,7 @@ Configure TaxHacker to suit your needs with these environment variables:
 | `SELF_HOSTED_MODE` | No | Set it to "true" if you're self-hosting the app: it enables auto-login, custom API keys, and more | `false` |
 | `DISABLE_SIGNUP` | No | Disable new user registration on your instance | `false` |
 | `OPENAI_API_KEY` | No | OpenAI API key for AI features. In self-hosted mode you can set it up in settings too. | `sk-...` |
+| `ANTHROPIC_API_KEY` | No | Anthropic API key, used when Settings → LLM provider is Anthropic. In self-hosted mode you can set it up in settings too. | `sk-ant-...` |
 | `RESEND_API_KEY` | No | Resend API key for email notifications | `re_...` |
 | `RESEND_FROM_EMAIL` | No | Email address to send from | `TaxHacker <hello@taxhacker.app>` |
 

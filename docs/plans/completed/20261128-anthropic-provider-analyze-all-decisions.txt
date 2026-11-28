@@ -1,0 +1,52 @@
+- [decision] baseline recorded now (tsc 0, lint 12E/3W) and written into the plan under Task 0; Task 1's 'record baseline' box left for that run
+- [decision] explicit-items branch not live-checked: no HTTP path reaches it today (Edit sends no items, form schema rejects a string items value); covered by tsc only
+- [deviation] live POST sent description='' and wiped the row's description; the full row was restored from the pre-task dump, all 42 transactions now match the dump byte-for-byte (row compare 0 diffs)
+- [decision] the 'uncommitted updateTransaction change' was already committed (0dcf9d4); built on it, kept its comments
+- [decision] npm install resolved @anthropic-ai/sdk 1.12.0 (npm 'before' cutoff config, left unchanged); it bumped zod 3.24.2 -> 3.25.76 within ^3 as a peer
+- [decision] llm-defaults also exports DEFAULT_OPENAI_MODEL = gpt-4o-mini and getLLMConfig returns it for openai, so Task 2 can keep the OpenAI body identical
+- [decision] no 'server-only' package added (not installed, out of scope); server-only rule documented by a one-line comment in ai/llm-config.ts
+- [decision] llm_provider validated with z.enum(LLM_PROVIDER_CODES) imported from ai/llm-defaults so the provider list has one source
+- [deviation] prettier --check flags lib/config.ts and forms/settings.ts, but it flagged both before this change too (pre-existing), so not reformatted
+- [decision] all target params (fallbacks, betas value, effort, format) exist in SDK 1.12.0 types: no deviation needed
+- [decision] AnalysisResult.output types the flag list as _uncertain_fields (Solution Overview naming), not uncertain_fields from Technical Details
+- [decision] type-only imports between ai/analyze.ts and ai/anthropic.ts/llm-config to avoid a runtime cycle and keep llm-config out of any client bundle
+- [deviation] currency fix-first landed in transaction-items-table.tsx, not edit.tsx (the throw is in Intl via formatCurrency there); plan Files line updated
+- [decision] enum order follows getFields order (createdAt), so it reads merchant,issuedAt,projectCode,categoryCode,total,currencyCode; same set as expected
+- [decision] uncertainFieldCodes and UNCERTAIN_FIELDS_KEY exported from ai/schema.ts so the prompt instruction lists exactly the enum codes and is skipped when the property is omitted
+- [decision] settings card check done via fieldsToJsonSchema on live fields (no dev server); the card renders that function's output directly
+- [decision] route status codes: 415/400/404 carry ActionState JSON bodies, analysis failures (missing key, provider error, no pages) return 200 with success:false; Task 5 client should parse JSON whenever content-type is JSON, not only when res.ok, or it loses the error text
+- [decision] reviewed (already-saved) files count as not found, per 'owned, unreviewed file'
+- [decision] zero-attachment guard placed in analyzeTransaction so it covers both providers and the old action
+- [deviation] local env only: node_modules lacked @img/sharp-win32-x64 (installed on Linux), so the route 500'd under next dev on Windows; extracted the lockfile's exact version 0.33.5 (integrity matched) into node_modules via npm pack + tar; no package.json/lock change
+- [decision] results reach the form via a per-file subscribe listener (latest-callback ref) rather than stored results + effect, so a result applies exactly once and never re-applies on re-render; a form that unmounts mid-request just drops its result
+- [decision] manual Analyze on a done file re-analyzes (same as before); enqueueAll only picks idle/failed per Task 7
+- [decision] prettier --write on the three touched TSX files (small reformat of pre-existing lines: quote style in page/form, provider indentation); actions.ts left unformatted beyond the removal
+- [decision] the _uncertain_fields state value is unread until Task 6 renders it; destructured as [, setUncertainFields] to avoid a new lint error
+- [decision] extraFields filtered items by field.name (live name 'Transaction Items') instead of field.code, so a visible text input named items showed raw JSON after analysis and would duplicate the hidden input; now filters by code
+- [decision] Edit: switched both the state init and the input defaultValue to ?? (the defaultValue || would still blank a 0)
+- [decision] convertedTotal (set by FormConvertCurrency, not a user edit) keeps plain setFormData so it never clears flags
+[decision] model input blank by default with DEFAULT_ANTHROPIC_MODEL as placeholder (saving does not pin the default); model input lives under showApiKey with the key inputs
+[decision] /settings/llm passes withoutApiKeys(settings) when not self-hosted (key inputs hidden there anyway)
+[decision] unsure flags on fields the user edited during the job are dropped along with the skipped value
+[deviation] npm install server-only pruned node_modules/@img/sharp-win32-x64 (user npm config os=linux) -> route 500 on local dev; restored by extracting the lockfile's exact 0.33.5 tarball (sha512 verified) into node_modules; package files/npm config untouched
+[decision] prettier re-wrapped a 121-col SUPPORTED_IMAGE_TYPES line in ai/anthropic.ts
+- [decision] provider select needed no fix: Radix renders a hidden native select that submits; verified end to end
+- [decision] key inputs are type=text with autoComplete=off, not type=password: browsers ignore autocomplete=off on password fields and could autofill a saved site password into the key field, which a save would now store
+- [decision] clear control is a checkbox submitted with the form (read straight from FormData, not added to settingsFormSchema, so it never becomes a settings row); a typed key wins over the clear box
+- [decision] keys are trimmed on save (pasted keys often carry whitespace; real keys never contain it)
+- [deviation] forms/settings.ts listed in the plan's Files but needed no change
+- [decision] getUnsortedFiles and getFilesByTransactionId omit analysis via Prisma omit; analyses come from a separate getUnsortedFileAnalyses select, so no client component can receive the column by construction (dashboard widget included, not in plan's file list)
+- [decision] a failed DB write of the analysis is logged and the result still returned (tokens already spent); the client then counts the file as analyzed for this session
+- [decision] form button reads Re-analyze with AI once a stored or live result exists
+- [decision] fullPathForFile takes Pick<File, path> so the omitted rows type-check in export/download routes
+- [deviation] podman migrate diff needs --entrypoint npx (image entrypoint waits for Postgres) and MSYS_NO_PATHCONV=1 (Git Bash rewrote /work paths)
+- [decision] AnalyzedFile type lives in lib/analyze-file.ts, client imports it type-only (compiled fine)
+- [decision] a re-analysis whose write fails on a file with an older stored analysis keeps it ineligible for Analyze all (DB still holds the older result)
+- [decision] parseFileAnalysis also rejects non-primitive header values; absent items/_uncertain_fields are allowed (fresh installs, empty enum)
+- [decision] write retry: 3 attempts, 250/500 ms backoff
+- [decision] no other models/*.ts had "use server"; lib/previews/generate.ts and the rest of lib/ have none; no use-client file imports the converted modules
+- [decision] item limits exported as ITEM_TEXT_LIMITS from forms/transaction-items.ts so the save schema and the form share one source
+- [decision] sanitising happens client-side at apply time (as the plan says), stored JSON stays raw; a dropped issuedAt gets no synthetic flag, the model's own flag (if any) is kept
+- [decision] description is truncated too (save schema limit 256) although the model schema has no description key, since restored drafts can carry it
+- [decision] README committed separately as docs: commit
+[2026-11-28 19:53:18] [deviation] orchestrator tightened db-backup retention find (Codex on 1b7d4f8) directly: one-line compose change, no subagent
