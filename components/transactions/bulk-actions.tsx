@@ -1,10 +1,12 @@
 "use client"
 
 import { bulkDeleteTransactionsAction } from "@/app/(app)/transactions/actions"
+import { BulkEditDialog } from "@/components/transactions/bulk-edit-dialog"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { ChevronUp, Trash2 } from "lucide-react"
-import { useState } from "react"
+import { Category, Project } from "@prisma/client"
+import { ChevronUp, Pencil, Trash2 } from "lucide-react"
+import { useRef, useState } from "react"
 
 const bulkActions = [
   {
@@ -20,11 +22,20 @@ const bulkActions = [
 
 interface BulkActionsMenuProps {
   selectedIds: string[]
+  categories?: Category[]
+  projects?: Project[]
   onActionComplete?: () => void
 }
 
-export function BulkActionsMenu({ selectedIds, onActionComplete }: BulkActionsMenuProps) {
+export function BulkActionsMenu({
+  selectedIds,
+  categories = [],
+  projects = [],
+  onActionComplete,
+}: BulkActionsMenuProps) {
   const [isLoading, setIsLoading] = useState(false)
+  const [isEditOpen, setIsEditOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
 
   const handleAction = async (actionId: string) => {
     const action = bulkActions.find((a) => a.id === actionId)
@@ -51,14 +62,19 @@ export function BulkActionsMenu({ selectedIds, onActionComplete }: BulkActionsMe
 
   return (
     <div className="fixed bottom-4 right-4 z-50">
-      <DropdownMenu>
+      {/* non-modal menu: a modal one can leave pointer-events locked on body when it hands focus to the dialog */}
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button className="min-w-48" disabled={isLoading}>
+          <Button ref={triggerRef} className="min-w-48" disabled={isLoading}>
             {selectedIds.length} transactions
             <ChevronUp className="h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={() => setIsEditOpen(true)} className="gap-2" disabled={isLoading}>
+            <Pencil className="h-4 w-4" />
+            Edit…
+          </DropdownMenuItem>
           {bulkActions.map((action) => (
             <DropdownMenuItem
               key={action.id}
@@ -72,6 +88,15 @@ export function BulkActionsMenu({ selectedIds, onActionComplete }: BulkActionsMe
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
+      <BulkEditDialog
+        open={isEditOpen}
+        onOpenChange={setIsEditOpen}
+        selectedIds={selectedIds}
+        categories={categories}
+        projects={projects}
+        onComplete={onActionComplete}
+        returnFocusRef={triggerRef}
+      />
     </div>
   )
 }
