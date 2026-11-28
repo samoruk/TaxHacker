@@ -1,0 +1,46 @@
+import { ItemsTable } from "@/components/items/items-table"
+import { RepeatBuys } from "@/components/items/repeat-buys"
+import { getCurrentUser } from "@/lib/auth"
+import { aggregateProducts, sortProductsBySpend } from "@/lib/items/aggregate"
+import { planRepeatBuys } from "@/lib/items/repeat"
+import { getSettings } from "@/models/settings"
+import { getProductItemRows } from "@/models/transaction-items"
+import { Metadata } from "next"
+
+export const metadata: Metadata = {
+  title: "Items",
+  description: "Prices of the products you buy, per store",
+}
+
+export default async function ItemsPage(): Promise<React.ReactElement> {
+  const user = await getCurrentUser()
+  const rows = await getProductItemRows(user.id)
+  const settings = await getSettings(user.id)
+  const products = sortProductsBySpend(aggregateProducts(rows), settings.default_currency ?? "")
+  const repeatPlan = planRepeatBuys(rows, products, new Date())
+
+  return (
+    <>
+      <header className="flex flex-wrap items-center justify-between gap-2 mb-8">
+        <h2 className="flex flex-row gap-3 md:gap-5">
+          <span className="text-3xl font-bold tracking-tight">Items</span>
+          <span className="text-3xl tracking-tight opacity-20">{products.length}</span>
+        </h2>
+      </header>
+
+      <main>
+        <RepeatBuys plan={repeatPlan} />
+        {products.length > 0 ? (
+          <ItemsTable products={products} />
+        ) : (
+          <div className="flex flex-col items-center justify-center gap-2 h-full min-h-[400px]">
+            <p className="text-muted-foreground">
+              No line items yet. Save receipts with line items, or run &quot;Rebuild item data&quot; in Settings →
+              Backups.
+            </p>
+          </div>
+        )}
+      </main>
+    </>
+  )
+}

@@ -18,7 +18,16 @@ import {
 } from "@/components/ui/sidebar"
 import { UserProfile } from "@/lib/auth"
 import config from "@/lib/config"
-import { ClockArrowUp, FileText, Import, LayoutDashboard, Settings, Sparkles, Upload } from "lucide-react"
+import {
+  ClockArrowUp,
+  FileText,
+  Import,
+  LayoutDashboard,
+  Settings,
+  ShoppingBasket,
+  Sparkles,
+  Upload,
+} from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -103,6 +112,15 @@ export function AppSidebar({
                       )}
                       {notification && notification.code === "sidebar.unsorted" && notification.message && <Blinker />}
                       <span></span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItemWithHighlight>
+
+                <SidebarMenuItemWithHighlight href="/items">
+                  <SidebarMenuButton asChild>
+                    <Link href="/items">
+                      <ShoppingBasket />
+                      <span>Items</span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItemWithHighlight>

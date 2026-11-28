@@ -23,5 +23,6 @@ export const config = {
     "/unsorted/:path*",
     "/files/:path*",
     "/dashboard/:path*",
+    "/items/:path*",
   ],
 }
