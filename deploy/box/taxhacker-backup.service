@@ -1,0 +1,10 @@
+[Unit]
+Description=TaxHacker daily backup
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/taxhacker/deploy/box/backup.sh
+Nice=10
+IOSchedulingClass=idle

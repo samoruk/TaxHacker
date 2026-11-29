@@ -1,0 +1,46 @@
+# Running on the CachyOS box
+
+- app checkout: `~/taxhacker` (branch `me-mods`), rootless Podman, `podman-compose up -d`
+- containers come back after a reboot through `podman-restart.service` (user unit, lingering is on)
+- port 7331 listens on all interfaces; ufw decides who can reach it
+
+## Daily backup
+
+`taxhacker-backup.timer` runs `backup.sh` at 03:00 (catches up after downtime). Each day is one folder in
+`~/taxhacker-backups/daily/YYYY-MM-DD/`:
+
+| file | what | restore with |
+|---|---|---|
+| `db.dump` | `pg_dump -Fc` of the database | `restore.sh`, or `pg_restore` |
+| `data/` | uploads and reports, hardlinked to the day before | `restore.sh`, or copy back |
+| `taxhacker-export.zip` | the app's own export (Settings → Backups) | Settings → Backups → restore |
+| `images/` | `podman save` of the app and Postgres images, zstd | `zstd -dc f \| podman load` |
+| `config/` | `.env`, compose file, git bundle of all branches, commit id | `git clone config/code.bundle` |
+| `restore.sh` | the restore script as it was that day | |
+| `MANIFEST.sha256`, `INFO` | checksums and counts | |
+
+Kept: the last 30 days plus the first backup of each of the last 12 months. Images are stored once per
+image id under `~/taxhacker-backups/images/` and hardlinked into each day.
+
+Logs: `journalctl --user -u taxhacker-backup`. Run now: `systemctl --user start taxhacker-backup`.
+
+## Restore
+
+```bash
+~/taxhacker/deploy/box/restore.sh 2026-11-29         # checks the backup and says what it would do
+~/taxhacker/deploy/box/restore.sh 2026-11-29 --yes   # does it
+```
+
+It verifies checksums, loads the images, saves the current database and `data/` to
+`~/taxhacker-backups/pre-restore-<time>/`, restores the database and uploads, and starts the containers.
+On a fresh machine copy a day folder over and run its own `restore.sh <folder> --yes`: it clones the code
+from the bundle and takes `.env` from the backup.
+
+## Install (once)
+
+```bash
+mkdir -p ~/.config/systemd/user
+ln -sf ~/taxhacker/deploy/box/taxhacker-backup.{service,timer} ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now podman-restart.service taxhacker-backup.timer
+```
