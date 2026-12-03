@@ -39,8 +39,8 @@ function archivedJson(value: unknown): unknown {
 }
 
 function typedValue(value: unknown, type: ArchivedFieldType): unknown {
-  // a missing date is left to the column default; other typed columns are nullable
-  if (isBlank(value)) return type === "date" ? undefined : null
+  // a missing date or JSON value is left to the column default: Prisma stores a bare null as JSON null, not NULL
+  if (isBlank(value)) return type === "int" ? null : undefined
   if (type === "int") return archivedInt(value)
   if (type === "date") return archivedDate(value)
   return archivedJson(value)

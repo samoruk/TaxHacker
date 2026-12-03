@@ -84,7 +84,20 @@ describe("preprocessRowData", () => {
       expect.objectContaining({ name: "BREAD", quantity: 1, total: 250 }),
     ])
     expect(preprocessRowData(archived({ items }), ARCHIVED_FIELD_TYPES.transactions).items).toEqual(items)
-    expect(preprocessRowData({ items: "" }, ARCHIVED_FIELD_TYPES.transactions).items).toBeNull()
+    expect(preprocessRowData({ items: "" }, ARCHIVED_FIELD_TYPES.transactions).items).toBeUndefined()
+  })
+
+  it("leaves an empty JSON column unset so it takes its default or NULL instead of JSON null", () => {
+    for (const blank of [null, "", "null", undefined]) {
+      const transaction = preprocessRowData({ files: blank, extra: blank }, ARCHIVED_FIELD_TYPES.transactions)
+      expect(transaction.files).toBeUndefined()
+      expect(transaction.extra).toBeUndefined()
+      expect(preprocessRowData({ options: blank }, ARCHIVED_FIELD_TYPES.fields).options).toBeUndefined()
+      const file = preprocessRowData({ metadata: blank, analysis: blank }, ARCHIVED_FIELD_TYPES.files)
+      expect(file.metadata).toBeUndefined()
+      expect(file.analysis).toBeUndefined()
+    }
+    expect(preprocessRowData({ total: null }, ARCHIVED_FIELD_TYPES.transactions).total).toBeNull()
   })
 
   it("keeps booleans and nested items untouched", () => {
