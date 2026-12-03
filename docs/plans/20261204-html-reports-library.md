@@ -305,6 +305,10 @@
       report whose file is missing stays (file-missing state); count "Restored reports"
 - [ ] tests: row round trip, title `"2025"` arriving as a number, `searchText`/tags arriving as `null`, Windows
       backslash path, path outside `reports/` → null, missing/invalid fields
+- [ ] ➕ (Codex review of 8a22e75, MINOR) `lib/reports/headers.ts`: sanitize the ASCII fallback after NFKD
+      (fullwidth quotes become `"`), no percent-triplets in the fallback; test with fullwidth quotes
+- [ ] ➕ (Codex review of 8a22e75, MINOR) `lib/reports/headers.ts`: bound the filename in both forms (keep the
+      extension, valid UTF-8) so Content-Disposition stays small; test with a 2 000-char name
 - [ ] run `npm test`, `npm run typecheck:test`, `npm run lint` - must pass before Task 8
 
 ### Task 8: Verify acceptance criteria
