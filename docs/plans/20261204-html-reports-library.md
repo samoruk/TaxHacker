@@ -349,6 +349,11 @@
 - [ ] README.md: Reports section in the feature list
 - [ ] CLAUDE.md: note that uploaded HTML is only ever served with the sandbox CSP
 - [ ] `deploy/box/README.md`: mention reports live under `data/uploads/<email>/reports/`
+- [ ] ➕ (Codex review of 1c98bac, MINOR) restore: bound decompressed size per report entry (20 MB) and overall
+      before writing report files
+- [ ] ➕ (Codex review of 1c98bac, MINOR) restore: report text fields (title, filename) keep their raw archived
+      strings (`"00123"` stays `"00123"`, a literal `"null"` title stays), typed fields normalized explicitly
+- [ ] ➕ (Codex review of e01e6da/1c98bac) initial upload creates its file exclusively (`wx`), like replace
 
 ### Task 10: [Final] Deploy to the CachyOS box
 - [ ] move this plan to `docs/plans/completed/` and commit on `me-mods`
