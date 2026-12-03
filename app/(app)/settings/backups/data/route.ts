@@ -1,5 +1,5 @@
 import { getCurrentUser } from "@/lib/auth"
-import { backupMetadata, OmittedFile } from "@/lib/backups/metadata"
+import { BACKUP_MAX_FILE_BYTES, backupMetadata, OmittedFile } from "@/lib/backups/metadata"
 import { uploadEntryName } from "@/lib/backups/upload-entries"
 import { fileExists, getUserUploadsDirectory } from "@/lib/files"
 import { MODEL_BACKUP, modelToJSON } from "@/models/backups"
@@ -8,7 +8,6 @@ import JSZip from "jszip"
 import { NextResponse } from "next/server"
 import path from "path"
 
-const MAX_FILE_SIZE = 64 * 1024 * 1024 // 64MB
 const BACKUP_VERSION = "1.0"
 
 export async function GET() {
@@ -42,23 +41,27 @@ export async function GET() {
     const omittedFiles: OmittedFile[] = []
     const uploadedFiles = await getAllFilePaths(userUploadsDirectory)
     for (const file of uploadedFiles) {
+      const entryName = uploadEntryName(userUploadsDirectory, file)
+      let size: number | null = null
       try {
         // Check file size before reading
         const stats = await fs.stat(file)
-        if (stats.size > MAX_FILE_SIZE) {
+        size = stats.size
+        if (stats.size > BACKUP_MAX_FILE_BYTES) {
           console.warn(
             `Skipping large file ${file} (${Math.round(stats.size / 1024 / 1024)}MB > ${
-              MAX_FILE_SIZE / 1024 / 1024
+              BACKUP_MAX_FILE_BYTES / 1024 / 1024
             }MB limit)`
           )
-          omittedFiles.push({ path: uploadEntryName(userUploadsDirectory, file), size: stats.size })
+          omittedFiles.push({ path: entryName, size: stats.size, reason: "too-large" })
           continue
         }
 
         const fileContent = await fs.readFile(file)
-        uploadsFolder.file(uploadEntryName(userUploadsDirectory, file), fileContent)
+        uploadsFolder.file(entryName, fileContent)
       } catch (error) {
         console.error(`Error reading file ${file}:`, error)
+        omittedFiles.push({ path: entryName, size, reason: "unreadable" })
       }
     }
 

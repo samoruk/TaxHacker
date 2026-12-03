@@ -1,4 +1,7 @@
-export type OmittedFile = { path: string; size: number }
+export const BACKUP_MAX_FILE_BYTES = 64 * 1024 * 1024
+
+// size is null when the file could not even be stat'ed; archives made before reasons existed have none
+export type OmittedFile = { path: string; size: number | null; reason?: "too-large" | "unreadable" }
 
 export type BackupMetadata = {
   version: string
@@ -7,7 +10,7 @@ export type BackupMetadata = {
   omittedFiles: OmittedFile[]
 }
 
-export const OMITTED_FILES_COUNTER = "Files too large to include in this backup (the backup is partial)"
+export const OMITTED_FILES_COUNTER = "Files left out of this backup, too large or unreadable (the backup is partial)"
 
 export function backupMetadata(
   version: string,

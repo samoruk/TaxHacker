@@ -175,7 +175,9 @@ async function hashUnhashedFiles(user: User): Promise<{ computed: Map<string, st
   let unreadable = 0
   for (const file of files) {
     try {
-      computed.set(file.id, sha256Hex(await readFile(await fullPathForFile(user, file))))
+      const fullPath = await fullPathForFile(user, file)
+      if (!fullPath) throw new Error("path is outside the attachments area")
+      computed.set(file.id, sha256Hex(await readFile(fullPath)))
     } catch (error) {
       console.error(`Rebuild could not read file ${file.id}:`, error)
       unreadable++

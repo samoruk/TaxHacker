@@ -368,17 +368,17 @@
 - [x] ➕ (Codex review of 3d8f88a, MINOR) `models/reports.ts` / actions: a tag add that the 20-tag cap drops after
       rebase returns an explicit "tag limit reached" error instead of success; test the pure part
 - [x] ➕ local in-app backup round trip again after e5b407a/a50f6a7 (save DB + uploads first, restore them after)
-- [ ] ➕ (Codex review of e5b407a, MAJOR, confirmed) report restore: unlink a written report file only after a
+- [x] ➕ (Codex review of e5b407a, MAJOR, confirmed) report restore: unlink a written report file only after a
       definite outcome (definite rejection code or 0-row conditional update); any other error keeps the file and
       counts it as "could not confirm"; tests
-- [ ] ➕ (Codex review of e5b407a, MAJOR, confirmed) `lib/files.ts` `fullPathForFile` goes through the guarded
+- [x] ➕ (Codex review of e5b407a, MAJOR, confirmed) `lib/files.ts` `fullPathForFile` goes through the guarded
       resolver (`locateStoredFile`), so export, AI attachments and the item hash rebuild never read outside the user
       folder or under `reports/`; restore validates File paths before inserting rows; tests
-- [ ] ➕ (Codex review of e5b407a, MINOR) restore report budget charges inflated bytes as they stream, discarded
+- [x] ➕ (Codex review of e5b407a, MINOR) restore report budget charges inflated bytes as they stream, discarded
       work included, and stops opening entries once exhausted
-- [ ] ➕ (Codex review of e5b407a, MINOR) export records read/stat failures in `omittedFiles` too, and the backup
+- [x] ➕ (Codex review of e5b407a, MINOR) export records read/stat failures in `omittedFiles` too, and the backup
       page copy states the 64 MB per-file limit
-- [ ] ➕ (Codex review of e5b407a, MINOR) file preview: the `image/unknown` decoder fallback gets the sandbox CSP (or
+- [x] ➕ (Codex review of e5b407a, MINOR) file preview: the `image/unknown` decoder fallback gets the sandbox CSP (or
       a preview error); only verified raster and PDF responses are exempt
 - [ ] ➕ revmux review round on the branch; fix what survives verification
 - [ ] move this plan to `docs/plans/completed/` and commit on `me-mods`

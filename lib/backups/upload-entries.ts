@@ -1,4 +1,5 @@
 import path from "path"
+import { locateStoredFile, StoredFileLocation } from "@/lib/files/stored-path"
 
 export const BACKUP_UPLOADS_FOLDER = "data/uploads"
 
@@ -14,6 +15,15 @@ export function uploadEntryName(
 // the row keeps "/" whatever the restoring platform, so a database restored on Windows still works on Linux
 export function restoredFilePath(storedPath: string): string {
   return path.posix.normalize(storedPath.replace(/\\/g, "/").replace(/^.*\/uploads\//, "")).replace(/^\/+/, "")
+}
+
+// checks the path the restore will store, so a row the guard refuses is never inserted
+export function locateRestoredFile(
+  uploadsDirectory: string,
+  archivedPath: string,
+  platformPath: path.PlatformPath = path
+): StoredFileLocation {
+  return locateStoredFile(uploadsDirectory, restoredFilePath(String(archivedPath ?? "")), platformPath)
 }
 
 // older Windows exports wrote names like "data/uploads/\unsorted\a.pdf", so restore tries that spelling second

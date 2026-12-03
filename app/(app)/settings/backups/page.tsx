@@ -3,6 +3,7 @@
 import { FormError } from "@/components/forms/error"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { BACKUP_MAX_FILE_BYTES } from "@/lib/backups/metadata"
 import { rebuildCounters } from "@/lib/items/rebuild"
 import { Download, Loader2, RefreshCw } from "lucide-react"
 import Link from "next/link"
@@ -25,8 +26,10 @@ export default function BackupSettingsPage() {
           </Link>
         </div>
         <div className="text-sm text-muted-foreground max-w-xl">
-          Inside the archive you will find all the uploaded files, as well as JSON files for transactions, categories,
-          projects, fields, currencies, and settings. You can view, edit or migrate your data to another service.
+          Inside the archive you will find the uploaded files and reports up to {BACKUP_MAX_FILE_BYTES / 1024 / 1024} MB
+          each, as well as JSON files for transactions, categories, projects, fields, currencies, and settings. Larger
+          or unreadable files are left out and listed in metadata.json, and a restore reports how many. You can view,
+          edit or migrate your data to another service.
         </div>
       </div>
 

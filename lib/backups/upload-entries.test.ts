@@ -1,6 +1,11 @@
 import path from "path"
 import { describe, expect, it } from "vitest"
-import { restoredFilePath, uploadEntryCandidates, uploadEntryName } from "@/lib/backups/upload-entries"
+import {
+  locateRestoredFile,
+  restoredFilePath,
+  uploadEntryCandidates,
+  uploadEntryName,
+} from "@/lib/backups/upload-entries"
 
 describe("uploadEntryName", () => {
   it("names a Windows upload with forward slashes", () => {
@@ -39,6 +44,39 @@ describe("restoredFilePath", () => {
   it("drops leading slashes and dot segments, and leaves a traversal for the caller's guard", () => {
     expect(restoredFilePath("/2025/./a.jpg")).toBe("2025/a.jpg")
     expect(restoredFilePath("../outside.jpg")).toBe("../outside.jpg")
+  })
+})
+
+describe("locateRestoredFile", () => {
+  const POSIX_DIR = "/app/uploads/me@x.com"
+  const WIN_DIR = "D:\\app\\uploads\\me@x.com"
+
+  it("places an archived attachment inside the user's folder", () => {
+    expect(locateRestoredFile(POSIX_DIR, "/app/data/uploads/2025/04/a.jpg", path.posix)).toEqual({
+      ok: true,
+      fullPath: "/app/uploads/me@x.com/2025/04/a.jpg",
+    })
+    expect(locateRestoredFile(WIN_DIR, "unsorted\\b.pdf", path.win32)).toEqual({
+      ok: true,
+      fullPath: "D:\\app\\uploads\\me@x.com\\unsorted\\b.pdf",
+    })
+  })
+
+  it("refuses a traversal before the row is inserted", () => {
+    expect(locateRestoredFile(POSIX_DIR, "../other@x.com/a.jpg", path.posix)).toEqual({ ok: false, reason: "outside" })
+    expect(locateRestoredFile(WIN_DIR, "..\\..\\win.ini", path.win32)).toEqual({ ok: false, reason: "outside" })
+  })
+
+  it("refuses the reports subtree, also behind an absolute uploads prefix", () => {
+    const reserved = { ok: false, reason: "reserved" }
+    expect(locateRestoredFile(POSIX_DIR, "reports/a.html", path.posix)).toEqual(reserved)
+    expect(locateRestoredFile(POSIX_DIR, "/old/uploads/reports/a.html", path.posix)).toEqual(reserved)
+    expect(locateRestoredFile(WIN_DIR, "C:\\old\\uploads\\Reports\\a.html", path.win32)).toEqual(reserved)
+  })
+
+  it("refuses an empty or missing path", () => {
+    expect(locateRestoredFile(POSIX_DIR, "", path.posix).ok).toBe(false)
+    expect(locateRestoredFile(POSIX_DIR, undefined as unknown as string, path.posix).ok).toBe(false)
   })
 })
 

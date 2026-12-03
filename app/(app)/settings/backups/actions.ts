@@ -4,19 +4,17 @@ import { ActionState } from "@/lib/actions"
 import { getCurrentUser } from "@/lib/auth"
 import { prisma } from "@/lib/db"
 import { omittedFilesCounters } from "@/lib/backups/metadata"
-import { restoredFilePath, uploadEntryCandidates } from "@/lib/backups/upload-entries"
+import { locateRestoredFile, restoredFilePath, uploadEntryCandidates } from "@/lib/backups/upload-entries"
 import { readZipEntryBounded } from "@/lib/backups/zip-entry"
 import { getUserReportsDirectory, getUserUploadsDirectory } from "@/lib/files"
 import { removeOwnFile, writeFileExclusive } from "@/lib/files/exclusive-write"
 import { sha256Hex } from "@/lib/files/hash"
-import { locateStoredFile } from "@/lib/files/stored-path"
 import { ItemRebuildResult, rebuildCounters } from "@/lib/items/rebuild"
 import { extractSearchText } from "@/lib/reports/html"
 import { resolveReportPath } from "@/lib/reports/paths"
 import { isDefiniteRejection } from "@/lib/reports/replace"
 import {
-  REPORT_RESTORE_TOTAL_MAX_BYTES,
-  reportEntryLimit,
+  reportRestoreBudget,
   ReportRestoreCounts,
   reportRestoreCounters,
   RestoreClaim,
@@ -98,13 +96,25 @@ export async function restoreBackupAction(
 
     const counters: Record<string, number> = { ...omittedFilesCounters(metadata) }
 
+    let rejectedFilesCount = 0
+    // a row with an unsafe path is never inserted, so nothing can read or delete what it points at, e.g. a report
+    const acceptFileRow = (data: Record<string, unknown>) => {
+      const archivedPath = String(data.path ?? "")
+      const location = locateRestoredFile(userUploadsDirectory, archivedPath)
+      if (location.ok) return true
+      console.error(`Rejected file ${archivedPath} from backup (${location.reason} path)`)
+      rejectedFilesCount++
+      return false
+    }
+
     // Restore tables
     for (const backup of MODEL_BACKUP) {
       try {
         const jsonFile = zip.file(`data/${backup.filename}`)
         if (jsonFile) {
           const jsonContent = await jsonFile.async("string")
-          const restoredCount = await modelFromJSON(user.id, backup, jsonContent)
+          const accept = backup.filename === "files.json" ? acceptFileRow : undefined
+          const restoredCount = await modelFromJSON(user.id, backup, jsonContent, accept)
           console.log(`Restored ${restoredCount} records from ${backup.filename}`)
           counters[backup.filename] = restoredCount
         }
@@ -116,27 +126,16 @@ export async function restoreBackupAction(
     // Restore files
     try {
       let restoredFilesCount = 0
-      let rejectedFilesCount = 0
       const files = await prisma.file.findMany({
         where: {
           userId: user.id,
         },
       })
 
-      const userUploadsDirectory = await getUserUploadsDirectory(user)
-
       for (const file of files) {
         const filePathWithoutPrefix = restoredFilePath(file.path)
-        const location = locateStoredFile(userUploadsDirectory, filePathWithoutPrefix)
-        if (!location.ok) {
-          // a row left in place could later read or delete what it points at, e.g. a report file
-          console.error(`Rejected file ${file.path} from backup (${location.reason} path)`)
-          rejectedFilesCount++
-          await prisma.file.delete({ where: { id: file.id } }).catch((error) => {
-            console.error(`Error removing rejected file row ${file.id}:`, error)
-          })
-          continue
-        }
+        const location = locateRestoredFile(userUploadsDirectory, file.path)
+        if (!location.ok) continue
 
         const zipFile = findUploadEntry(zip, filePathWithoutPrefix)
         if (!zipFile) {
@@ -233,8 +232,8 @@ async function restoreReportFiles(user: User, zip: JSZip): Promise<ReportRestore
   })
   const reportsDirectory = await getUserReportsDirectory(user)
 
-  const counts: ReportRestoreCounts = { restored: 0, notRestored: 0, missing: 0, tooLarge: 0 }
-  let remainingBytes = REPORT_RESTORE_TOTAL_MAX_BYTES
+  const counts: ReportRestoreCounts = { restored: 0, notRestored: 0, unconfirmed: 0, missing: 0, tooLarge: 0 }
+  const budget = reportRestoreBudget()
   for (const report of reports) {
     const fullPath = resolveReportPath(reportsDirectory, report.path)
     const zipFile = fullPath ? findUploadEntry(zip, report.path) : null
@@ -243,10 +242,15 @@ async function restoreReportFiles(user: User, zip: JSZip): Promise<ReportRestore
       counts.missing++
       continue
     }
+    if (budget.exhausted()) {
+      console.warn(`Report file ${report.path} not restored, the restore's report size budget is used up`)
+      counts.tooLarge++
+      continue
+    }
 
     let bytes: Buffer | null
     try {
-      bytes = await readZipEntryBounded(zipFile, reportEntryLimit(remainingBytes))
+      bytes = await readZipEntryBounded(zipFile, budget.entryLimit(), budget.charge)
     } catch (error) {
       console.error(`Error reading report file ${report.path} from backup:`, error)
       counts.notRestored++
@@ -257,10 +261,10 @@ async function restoreReportFiles(user: User, zip: JSZip): Promise<ReportRestore
       counts.tooLarge++
       continue
     }
-    remainingBytes -= bytes.length
 
     const outcome = await restoreReportFile(user.id, report, fullPath, bytes)
     if (outcome === "restored") counts.restored++
+    else if (outcome === "unconfirmed") counts.unconfirmed++
     else counts.notRestored++
   }
   return counts
@@ -287,6 +291,8 @@ async function restoreReportFile(
   if (outcome === "not-restored") {
     console.warn(`Report ${report.id} not restored, its content is already restored for another report or it changed`)
     await removeOwnFile(fullPath)
+  } else if (outcome === "unconfirmed") {
+    console.warn(`Report ${report.id} not confirmed, its file is kept in case the update committed`)
   }
   return outcome
 }

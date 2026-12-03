@@ -2,7 +2,7 @@ import { File, Transaction, User } from "@prisma/client"
 import { access, constants, readdir, stat } from "fs/promises"
 import path from "path"
 import config from "./config"
-import { REPORTS_DIRECTORY_NAME } from "./files/stored-path"
+import { locateStoredFile, REPORTS_DIRECTORY_NAME } from "./files/stored-path"
 
 export const FILE_UPLOAD_PATH = path.resolve(process.env.UPLOAD_PATH || "./uploads")
 export const FILE_UNSORTED_DIRECTORY_NAME = "unsorted"
@@ -37,9 +37,10 @@ export async function getTransactionFileUploadPath(fileUuid: string, filename: s
   return formatFilePath(storedFileName, transaction.issuedAt || new Date())
 }
 
-export async function fullPathForFile(user: User, file: Pick<File, "path">) {
-  const userUploadsDirectory = await getUserUploadsDirectory(user)
-  return path.join(userUploadsDirectory, path.normalize(file.path))
+// null for a row that points outside the user's folder or into reports/, e.g. an old row written before the guard
+export async function fullPathForFile(user: User, file: Pick<File, "path">): Promise<string | null> {
+  const location = locateStoredFile(await getUserUploadsDirectory(user), file.path)
+  return location.ok ? location.fullPath : null
 }
 
 function formatFilePath(filename: string, date: Date, format = "{YYYY}/{MM}/{name}{ext}") {

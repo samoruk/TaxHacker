@@ -1,20 +1,31 @@
 import { describe, expect, it } from "vitest"
-import { backupMetadata, OMITTED_FILES_COUNTER, omittedFileCount, omittedFilesCounters } from "@/lib/backups/metadata"
+import {
+  BACKUP_MAX_FILE_BYTES,
+  backupMetadata,
+  OMITTED_FILES_COUNTER,
+  omittedFileCount,
+  omittedFilesCounters,
+} from "@/lib/backups/metadata"
 
 describe("backupMetadata", () => {
-  it("records every skipped file with its size", () => {
-    const metadata = backupMetadata(
-      "1.0",
-      ["files.json"],
-      [{ path: "2025/01/big.pdf", size: 70_000_000 }],
-      new Date("2026-12-04T10:00:00Z")
-    )
+  it("records every skipped file with its size and reason", () => {
+    const omitted = [
+      { path: "2025/01/big.pdf", size: 70_000_000, reason: "too-large" as const },
+      { path: "2025/01/locked.pdf", size: 1200, reason: "unreadable" as const },
+      { path: "2025/01/gone.pdf", size: null, reason: "unreadable" as const },
+    ]
+    const metadata = backupMetadata("1.0", ["files.json"], omitted, new Date("2026-12-04T10:00:00Z"))
     expect(metadata).toEqual({
       version: "1.0",
       timestamp: "2026-12-04T10:00:00.000Z",
       models: ["files.json"],
-      omittedFiles: [{ path: "2025/01/big.pdf", size: 70_000_000 }],
+      omittedFiles: omitted,
     })
+    expect(omittedFilesCounters(JSON.parse(JSON.stringify(metadata)))).toEqual({ [OMITTED_FILES_COUNTER]: 3 })
+  })
+
+  it("puts the per-file limit at 64 MB", () => {
+    expect(BACKUP_MAX_FILE_BYTES).toBe(64 * 1024 * 1024)
   })
 
   it("survives a JSON round trip", () => {

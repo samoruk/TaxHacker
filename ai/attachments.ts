@@ -13,6 +13,9 @@ export type AnalyzeAttachment = {
 
 export const loadAttachmentsForAI = async (user: User, file: File): Promise<AnalyzeAttachment[]> => {
   const fullFilePath = await fullPathForFile(user, file)
+  if (!fullFilePath) {
+    throw new Error("File path is outside the attachments area")
+  }
   const isFileExists = await fileExists(fullFilePath)
   if (!isFileExists) {
     throw new Error("File not found on disk")

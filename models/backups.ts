@@ -301,7 +301,8 @@ export async function modelToJSON(userId: string, backupSettings: BackupSetting)
 export async function modelFromJSON(
   userId: string,
   backupSettings: BackupSetting,
-  jsonContent: string
+  jsonContent: string,
+  accept?: (data: Record<string, any>) => boolean
 ): Promise<number> {
   if (!jsonContent) return 0
 
@@ -318,6 +319,7 @@ export async function modelFromJSON(
 
       try {
         const data = await backupSettings.restore(userId, record)
+        if (accept && !accept(data)) continue
         await backupSettings.model.create({ data })
         insertedCount++
       } catch (error) {

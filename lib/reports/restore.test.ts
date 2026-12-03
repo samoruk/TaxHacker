@@ -6,7 +6,9 @@ import {
   REPORT_FILES_TOO_LARGE_COUNTER,
   REPORT_RESTORE_TOTAL_MAX_BYTES,
   reportEntryLimit,
+  reportRestoreBudget,
   reportRestoreCounters,
+  REPORTS_NOT_CONFIRMED_COUNTER,
   REPORTS_NOT_RESTORED_COUNTER,
   REPORTS_RESTORED_COUNTER,
   restoreClaimOutcome,
@@ -14,6 +16,7 @@ import {
 
 const ID = "3f2a8c1e-9b4d-4e7a-8c21-5d6f7a8b9c0d"
 const EXPECTED = { path: `reports/${ID}.html`, contentHash: "a".repeat(64) }
+const NO_COUNTS = { restored: 0, notRestored: 0, unconfirmed: 0, missing: 0, tooLarge: 0 }
 
 describe("placeholderReportHash", () => {
   it("is unique per report and never a sha256", () => {
@@ -36,31 +39,32 @@ describe("restoreClaimOutcome", () => {
     expect(restoreClaimOutcome({ kind: "failed", code: "P2002", row: EXPECTED }, EXPECTED)).toBe("not-restored")
   })
 
-  it("accepts an uncertain error only when the row already carries the new hash at that path", () => {
+  it("accepts an uncertain error when the row already carries the new hash at that path", () => {
     expect(restoreClaimOutcome({ kind: "failed", code: null, row: EXPECTED }, EXPECTED)).toBe("restored")
     expect(restoreClaimOutcome({ kind: "failed", code: "P2024", row: EXPECTED }, EXPECTED)).toBe("restored")
   })
 
-  it("removes the file when an uncertain error leaves the row unproven", () => {
+  it("keeps the file unconfirmed when an uncertain error leaves the row unproven", () => {
     const placeholder = { path: EXPECTED.path, contentHash: placeholderReportHash(ID) }
-    expect(restoreClaimOutcome({ kind: "failed", code: null, row: placeholder }, EXPECTED)).toBe("not-restored")
-    expect(
-      restoreClaimOutcome({ kind: "failed", code: null, row: { ...EXPECTED, path: `reports/${ID}.1.html` } }, EXPECTED)
-    ).toBe("not-restored")
-    expect(restoreClaimOutcome({ kind: "failed", code: null, row: null }, EXPECTED)).toBe("not-restored")
-    expect(restoreClaimOutcome({ kind: "failed", code: null, row: undefined }, EXPECTED)).toBe("not-restored")
+    const otherPath = { ...EXPECTED, path: `reports/${ID}.1.html` }
+    for (const row of [placeholder, otherPath, null, undefined]) {
+      expect(restoreClaimOutcome({ kind: "failed", code: null, row }, EXPECTED)).toBe("unconfirmed")
+    }
+    expect(restoreClaimOutcome({ kind: "failed", code: "P2034", row: placeholder }, EXPECTED)).toBe("unconfirmed")
+    expect(restoreClaimOutcome({ kind: "failed", code: "P2024", row: undefined }, EXPECTED)).toBe("unconfirmed")
   })
 })
 
 describe("reportRestoreCounters", () => {
-  it("always shows restored and not restored, missing files only when there are some", () => {
-    expect(reportRestoreCounters({ restored: 2, notRestored: 0, missing: 0, tooLarge: 0 })).toEqual({
+  it("always shows restored and not restored, the rest only when there are some", () => {
+    expect(reportRestoreCounters({ ...NO_COUNTS, restored: 2 })).toEqual({
       [REPORTS_RESTORED_COUNTER]: 2,
       [REPORTS_NOT_RESTORED_COUNTER]: 0,
     })
-    expect(reportRestoreCounters({ restored: 1, notRestored: 1, missing: 3, tooLarge: 2 })).toEqual({
+    expect(reportRestoreCounters({ restored: 1, notRestored: 1, unconfirmed: 4, missing: 3, tooLarge: 2 })).toEqual({
       [REPORTS_RESTORED_COUNTER]: 1,
       [REPORTS_NOT_RESTORED_COUNTER]: 1,
+      [REPORTS_NOT_CONFIRMED_COUNTER]: 4,
       [REPORT_FILES_MISSING_COUNTER]: 3,
       [REPORT_FILES_TOO_LARGE_COUNTER]: 2,
     })
@@ -77,5 +81,40 @@ describe("reportEntryLimit", () => {
     expect(reportEntryLimit(1000)).toBe(1000)
     expect(reportEntryLimit(0)).toBe(0)
     expect(reportEntryLimit(-5)).toBe(0)
+  })
+})
+
+describe("reportRestoreBudget", () => {
+  it("starts with the per-entry cap and the whole budget left", () => {
+    const budget = reportRestoreBudget()
+    expect(budget.exhausted()).toBe(false)
+    expect(budget.entryLimit()).toBe(REPORT_MAX_BYTES)
+  })
+
+  it("charges every inflated chunk, discarded work included", () => {
+    const budget = reportRestoreBudget(1000)
+    // an oversized entry inflated 600 bytes before it was dropped
+    budget.charge(400)
+    budget.charge(200)
+    expect(budget.entryLimit()).toBe(400)
+    expect(budget.exhausted()).toBe(false)
+    budget.charge(400)
+    expect(budget.exhausted()).toBe(true)
+    expect(budget.entryLimit()).toBe(0)
+  })
+
+  it("stays exhausted when the last chunk overshoots", () => {
+    const budget = reportRestoreBudget(100)
+    budget.charge(150)
+    expect(budget.exhausted()).toBe(true)
+    expect(budget.entryLimit()).toBe(0)
+  })
+
+  it("ignores negative and non-finite charges", () => {
+    const budget = reportRestoreBudget(100)
+    budget.charge(-50)
+    budget.charge(Number.NaN)
+    budget.charge(Number.POSITIVE_INFINITY)
+    expect(budget.entryLimit()).toBe(100)
   })
 })

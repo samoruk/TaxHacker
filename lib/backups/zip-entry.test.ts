@@ -33,3 +33,20 @@ describe("readZipEntryBounded", () => {
     expect((await readZipEntryBounded(await entryOf(""), 0))?.length).toBe(0)
   })
 })
+
+describe("readZipEntryBounded byte reporting", () => {
+  it("reports every inflated byte of an entry within the limit", async () => {
+    let seen = 0
+    await readZipEntryBounded(await entryOf("x".repeat(5000)), 10_000, (bytes) => (seen += bytes))
+    expect(seen).toBe(5000)
+  })
+
+  it("reports the bytes inflated before an oversized entry is dropped", async () => {
+    let seen = 0
+    const entry = await entryOf("a".repeat(3 * 1024 * 1024))
+    const result = await readZipEntryBounded(entry, 1024, (bytes) => (seen += bytes))
+    expect(result).toBeNull()
+    expect(seen).toBeGreaterThan(1024)
+    expect(seen).toBeLessThan(3 * 1024 * 1024)
+  })
+})

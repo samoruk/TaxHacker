@@ -3,14 +3,15 @@ import { contentDisposition, REPORT_SANDBOX } from "@/lib/reports/headers"
 const FALLBACK_FILENAME = "file"
 const FALLBACK_TYPE = "application/octet-stream"
 
-// raster images and PDFs cannot run script when opened on their own; SVG and other XML images can
+// only what the preview generator emits after decoding; its decoder-failure fallback serves raw bytes as image/unknown
+const INERT_PREVIEW_TYPES = new Set(["image/webp", "image/png", "image/jpeg", "application/pdf"])
+
 export function isInertPreviewType(contentType: string): boolean {
   const type = String(contentType ?? "")
     .split(";")[0]
     .trim()
     .toLowerCase()
-  if (type === "application/pdf") return true
-  return type.startsWith("image/") && !type.includes("svg") && !type.includes("xml")
+  return INERT_PREVIEW_TYPES.has(type)
 }
 
 function servedType(contentType: string): string {

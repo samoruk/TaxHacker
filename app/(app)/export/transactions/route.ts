@@ -99,6 +99,10 @@ export async function GET(request: Request) {
 
       for (const file of transactionFiles) {
         const fullFilePath = await fullPathForFile(user, file)
+        if (!fullFilePath) {
+          console.error(`Skipping file ${file.id} in export, its path is outside the attachments area`)
+          continue
+        }
         if (await fileExists(fullFilePath)) {
           const fileData = await fs.readFile(fullFilePath)
           const fileExtension = path.extname(fullFilePath)

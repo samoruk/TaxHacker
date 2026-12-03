@@ -3,13 +3,13 @@ import { fileDownloadHeaders, filePreviewHeaders, isInertPreviewType } from "@/l
 import { REPORT_SANDBOX } from "@/lib/reports/headers"
 
 describe("isInertPreviewType", () => {
-  it("treats raster images and PDFs as inert", () => {
-    for (const type of ["image/webp", "image/jpeg", "image/png", "IMAGE/GIF", "application/pdf", "image/png; q=1"]) {
+  it("treats the verified raster types the preview generator emits and PDFs as inert", () => {
+    for (const type of ["image/webp", "image/jpeg", "image/png", "IMAGE/WEBP", "application/pdf", "image/png; q=1"]) {
       expect(isInertPreviewType(type)).toBe(true)
     }
   })
 
-  it("treats markup, SVG, XML and unknown types as able to run script", () => {
+  it("treats markup, SVG, XML, unverified images and unknown types as able to run script", () => {
     for (const type of [
       "text/html",
       "image/svg+xml",
@@ -18,6 +18,10 @@ describe("isInertPreviewType", () => {
       "application/xml",
       "text/plain",
       "application/octet-stream",
+      "image/unknown",
+      "image/gif",
+      "image/heic",
+      "image/jpg",
       "",
     ]) {
       expect(isInertPreviewType(type)).toBe(false)
@@ -34,8 +38,8 @@ describe("filePreviewHeaders", () => {
     expect(headers["Content-Security-Policy"]).toBeUndefined()
   })
 
-  it("serves html and svg under the report sandbox, never the app's origin", () => {
-    for (const type of ["text/html", "image/svg+xml"]) {
+  it("serves html, svg and the decoder-failure fallback under the report sandbox, never the app's origin", () => {
+    for (const type of ["text/html", "image/svg+xml", "image/unknown"]) {
       const headers = filePreviewHeaders(type, "x")
       expect(headers["Content-Security-Policy"]).toBe(`sandbox ${REPORT_SANDBOX}`)
       expect(headers["Content-Security-Policy"]).not.toContain("allow-same-origin")
