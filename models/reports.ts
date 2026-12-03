@@ -71,6 +71,31 @@ export const updateReport = async (id: string, userId: string, data: ReportUpdat
   }
 }
 
+export type ReportTagsUpdate = { status: "updated"; row: ReportRow } | { status: "missing" } | { status: "conflict" }
+
+const TAG_UPDATE_ATTEMPTS = 3
+
+// compare-and-set on the tag list: a change computed from tags another request just replaced is recomputed, not written
+export const updateReportTags = async (
+  id: string,
+  userId: string,
+  change: (tags: string[]) => string[]
+): Promise<ReportTagsUpdate> => {
+  if (!isReportId(id)) return { status: "missing" }
+  for (let attempt = 0; attempt < TAG_UPDATE_ATTEMPTS; attempt++) {
+    const current = await prisma.report.findFirst({ where: { id, userId }, select: { tags: true } })
+    if (!current) return { status: "missing" }
+    const { count } = await prisma.report.updateMany({
+      where: { id, userId, tags: { equals: current.tags } },
+      data: { tags: change(current.tags) },
+    })
+    if (count !== 1) continue
+    const row = await prisma.report.findFirst({ where: { id, userId }, omit: { searchText: true } })
+    return row ? { status: "updated", row } : { status: "missing" }
+  }
+  return { status: "conflict" }
+}
+
 // matches only while the row still points at the file the caller read, so of two racing replaces one wins
 export const replaceReportFile = async (
   id: string,

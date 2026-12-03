@@ -324,20 +324,26 @@
 - [x] run `npm test`, `npm run typecheck:test`, `npm run lint`, `npm run build` - must pass before Task 8
 
 ### Task 8: Verify acceptance criteria
-- [ ] every Overview item implemented: upload (multi, duplicate, rejected), search by body word, tag filter,
+- [x] every Overview item implemented: upload (multi, duplicate, rejected), search by body word, tag filter,
       rename, tags, replace, download, open in new tab, delete, sidebar + mobile entry
-- [ ] edge cases: non-HTML, > 20 MB, report without `<title>`, Cyrillic filename download, missing file on disk
-- [ ] local run (`npm run dev` against the local dev DB) with a real hdoc report with charts: scripts run; in the
+- [x] edge cases: non-HTML, > 20 MB, report without `<title>`, Cyrillic filename download, missing file on disk
+- [x] local run (`npm run dev` against the local dev DB) with a real hdoc report with charts: scripts run; in the
       frame's console `fetch("/api/currency")` rejects, `parent.document` throws, and a `<form method=post>` to an
-      app path changes nothing; Open in new tab behaves the same
-- [ ] in-app backup round trip locally (Windows): export, restore, report and its file come back, existing Files too
-- [ ] ➕ (Codex review of 1b7b839, MINOR) `app/(app)/reports/actions.ts` delete: an error after the delete may have
+      app path changes nothing; Open in new tab behaves the same (the real hdoc pages carry no scripts, so a
+      script-drawn canvas + SVG fixture covered the script checks and a real hdoc page covered rendering)
+- [x] in-app backup round trip locally (Windows): export, restore, report and its file come back, existing Files too
+- [x] ➕ (Codex review of 1b7b839, MINOR) `app/(app)/reports/actions.ts` delete: an error after the delete may have
       committed re-reads the row; if it is gone, remove the file and report success
-- [ ] ➕ (Codex review of 717901d, MINOR) `components/reports/report-tags-editor.tsx`: tag saves send add/remove
+- [x] ➕ (Codex review of 717901d, MINOR) `components/reports/report-tags-editor.tsx`: tag saves send add/remove
       operations (or the expected previous set) so two tabs editing tags do not silently drop each other's change
-- [ ] ➕ (Codex review of 717901d, MINOR) `app/(app)/reports/[reportId]/page.tsx`: the iframe keeps a useful minimum
+- [x] ➕ (Codex review of 717901d, MINOR) `app/(app)/reports/[reportId]/page.tsx`: the iframe keeps a useful minimum
       height and the page scrolls when the header is tall; long unbroken tags wrap
-- [ ] full gate: `npm test`, `npm run typecheck:test`, `npm run lint`, `npm run build`
+- [x] ➕ found while verifying: the middleware cut request bodies at 10 MB (Next's `middlewareClientMaxBodySize`),
+      so a 15 MB report upload and a 20 MB backup restore failed with "Unexpected end of form"; `next.config.ts`
+      now sets it to the server actions limit (f384d3e)
+- [x] ➕ found while verifying: a restore on Windows stored File paths with backslashes; `restoredFilePath` keeps
+      them posix, so the round trip returns identical rows (f384d3e)
+- [x] full gate: `npm test`, `npm run typecheck:test`, `npm run lint`, `npm run build`
 
 ### Task 9: Update documentation
 - [ ] README.md: Reports section in the feature list

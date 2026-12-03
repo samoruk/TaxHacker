@@ -79,7 +79,7 @@ export function ReportsSearch({ q, tag, tags }: { q: string; tag: string; tags: 
               aria-pressed={chip.tag === tag}
               onClick={() => toggleTag(chip.tag)}
               className={cn(
-                "inline-flex items-center gap-1 rounded-md border px-2.5 py-0.5 text-xs font-semibold transition-colors",
+                "inline-flex max-w-full items-center gap-1 break-all rounded-md border px-2.5 py-0.5 text-xs font-semibold transition-colors",
                 chip.tag === tag
                   ? "border-transparent bg-primary text-primary-foreground hover:bg-primary/80"
                   : "bg-background hover:bg-secondary"

@@ -28,7 +28,8 @@ export default async function ReportPage({
   const fileMissing = !fullPath || !(await fileExists(fullPath))
 
   return (
-    <div className="flex flex-col gap-4 h-[calc(100dvh-60px-2rem)] md:h-[calc(100dvh-2rem)] min-h-[480px]">
+    // a min height instead of a fixed one: a tall header pushes the frame down and the page scrolls
+    <div className="flex flex-col gap-4 min-h-[calc(100dvh-60px-2rem)] md:min-h-[calc(100dvh-2rem)]">
       <ReportHeader
         report={{ id: report.id, title: report.title, tags: report.tags, path: report.path }}
         allTags={allTags}
@@ -48,7 +49,7 @@ export default async function ReportPage({
           sandbox={REPORT_SANDBOX}
           referrerPolicy="no-referrer"
           title={report.title}
-          className="w-full flex-1 rounded-md border bg-white"
+          className="w-full flex-1 min-h-[420px] rounded-md border bg-white"
         />
       )}
     </div>

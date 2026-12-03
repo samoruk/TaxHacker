@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   committedAfterError,
+  deleteOutcomeAfterError,
   failedWriteOutcome,
   isDefiniteRejection,
   leftoverError,
@@ -119,6 +120,22 @@ describe("failedWriteOutcome", () => {
 
   it("keeps a failed re-read uncertain", () => {
     expect(failedWriteOutcome(null, undefined, NEW)).toBe("uncertain")
+  })
+})
+
+describe("deleteOutcomeAfterError", () => {
+  it("settles a gone row as a committed delete", () => {
+    expect(deleteOutcomeAfterError(null, null)).toBe("committed")
+    expect(deleteOutcomeAfterError("P2028", null)).toBe("committed")
+  })
+
+  it("keeps a row that is still there, or a failed re-read, uncertain", () => {
+    expect(deleteOutcomeAfterError(null, { id: ID })).toBe("uncertain")
+    expect(deleteOutcomeAfterError(null, undefined)).toBe("uncertain")
+  })
+
+  it("settles a rejection code as rejected", () => {
+    expect(deleteOutcomeAfterError("P2003", undefined)).toBe("rejected")
   })
 })
 

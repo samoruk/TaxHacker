@@ -47,7 +47,7 @@ export function ReportsList({
                 <Link
                   key={tag}
                   href={reportsListHref({ tag })}
-                  className="rounded-md bg-secondary px-2 py-0.5 text-xs text-secondary-foreground hover:bg-secondary/80"
+                  className="max-w-full break-all rounded-md bg-secondary px-2 py-0.5 text-xs text-secondary-foreground hover:bg-secondary/80"
                 >
                   {tag}
                 </Link>

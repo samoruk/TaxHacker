@@ -83,6 +83,13 @@ export function failedWriteOutcome(
   return committedAfterError(row, newPath) ? "committed" : "uncertain"
 }
 
+// the row existed before the delete, so its absence proves a committed delete; a row still there may belong to a
+// delete whose commit is not visible yet
+export function deleteOutcomeAfterError(code: string | null, row: { id: string } | null | undefined): FailedWrite {
+  if (isDefiniteRejection(code)) return "rejected"
+  return row === null ? "committed" : "uncertain"
+}
+
 export function leftoverError(error: string, removed: boolean): string {
   return removed ? error : `${error}; a leftover copy of the file could not be removed`
 }

@@ -13,6 +13,7 @@ import { sha256Hex } from "@/lib/files/hash"
 import { extractSearchText, extractTitle } from "@/lib/reports/html"
 import { resolveReportPath } from "@/lib/reports/paths"
 import {
+  deleteOutcomeAfterError,
   failedWriteOutcome,
   FailedWrite,
   isDefiniteRejection,
@@ -21,7 +22,7 @@ import {
   ReplaceOutcome,
   settleReplace,
 } from "@/lib/reports/replace"
-import { normalizeTags } from "@/lib/reports/tags"
+import { applyTagChanges } from "@/lib/reports/tags"
 import {
   batchDuplicateResult,
   checkReportUpload,
@@ -42,6 +43,7 @@ import {
   ReportRow,
   ReportUpdateData,
   updateReport,
+  updateReportTags,
 } from "@/models/reports"
 import { updateUser } from "@/models/users"
 import { Prisma, User } from "@prisma/client"
@@ -84,6 +86,10 @@ async function settleFailedWrite(
   }
   const outcome = failedWriteOutcome(code, row, candidatePath)
   return { outcome, row: outcome === "committed" ? (row ?? null) : null }
+}
+
+function stringsFrom(formData: FormData, name: string): string[] {
+  return formData.getAll(name).filter((value): value is string => typeof value === "string")
 }
 
 function reportIdFrom(formData: FormData): string | null {
@@ -204,6 +210,19 @@ async function storeNewReport(
     if (outcome === "uncertain") return { name, status: "rejected", reason: UPLOAD_UNCONFIRMED }
     return { name, status: "rejected", reason: leftoverError(STORE_FAILED, await removeReportFile(fullPath)) }
   }
+}
+
+async function settleFailedDelete(error: unknown, id: string, userId: string): Promise<FailedWrite> {
+  const code = knownErrorCode(error)
+  let row: ReportRow | null | undefined
+  if (!isDefiniteRejection(code)) {
+    try {
+      row = await getReportUncached(id, userId)
+    } catch (readError) {
+      console.error("Failed to check a report after a delete error:", readError)
+    }
+  }
+  return deleteOutcomeAfterError(code, row)
 }
 
 export async function uploadReportsAction(formData: FormData): Promise<ActionState<ReportUploadResult[]>> {
@@ -347,13 +366,24 @@ export async function updateReportAction(formData: FormData): Promise<ActionStat
       if (!title) return { success: false, error: "Title cannot be empty" }
       data.title = title
     }
-    if (formData.has("tags")) {
-      data.tags = normalizeTags(formData.getAll("tags").filter((tag): tag is string => typeof tag === "string"))
-    }
-    if (!Object.keys(data).length) return { success: false, error: "Nothing to update" }
+    const add = stringsFrom(formData, "addTags")
+    const remove = stringsFrom(formData, "removeTags")
+    const changesTags = add.length > 0 || remove.length > 0
+    if (!data.title && !changesTags) return { success: false, error: "Nothing to update" }
 
-    const updated = await updateReport(reportId, user.id, data)
-    if (!updated) return { success: false, error: "Report not found" }
+    let updated: ReportRow | null = null
+    if (data.title) {
+      updated = await updateReport(reportId, user.id, data)
+      if (!updated) return { success: false, error: "Report not found" }
+    }
+    if (changesTags) {
+      const result = await updateReportTags(reportId, user.id, (tags) => applyTagChanges(tags, { add, remove }))
+      if (result.status === "missing") return { success: false, error: "Report not found" }
+      if (result.status === "conflict") {
+        return { success: false, error: "The tags changed meanwhile, reload the report and try again" }
+      }
+      updated = result.row
+    }
 
     revalidatePath("/reports", "layout")
     return { success: true, data: updated }
@@ -369,13 +399,28 @@ export async function deleteReportAction(formData: FormData): Promise<ActionStat
     const reportId = reportIdFrom(formData)
     if (!reportId) return { success: false, error: "Report is required" }
 
-    const deleted = await deleteReport(reportId, user.id)
-    if (!deleted) return { success: false, error: "Report not found" }
+    const report = await getReportById(reportId, user.id)
+    if (!report) return { success: false, error: "Report not found" }
 
-    await removeReportFile(resolveReportPath(await getUserReportsDirectory(user), deleted.path))
+    let deletedPath: string
+    try {
+      const deleted = await deleteReport(report.id, user.id)
+      if (!deleted) return { success: false, error: "Report not found" }
+      deletedPath = deleted.path
+    } catch (error) {
+      console.error("Failed to delete report:", error)
+      const outcome = await settleFailedDelete(error, report.id, user.id)
+      if (outcome === "uncertain") {
+        return { success: false, error: "Could not confirm the report was deleted, reload and try again" }
+      }
+      if (outcome === "rejected") return { success: false, error: "Failed to delete the report" }
+      deletedPath = report.path
+    }
+
+    await removeReportFile(resolveReportPath(await getUserReportsDirectory(user), deletedPath))
     await recomputeStorage(user)
     revalidatePath("/reports", "layout")
-    return { success: true, data: { id: deleted.id } }
+    return { success: true, data: { id: report.id } }
   } catch (error) {
     console.error("Failed to delete report:", error)
     return { success: false, error: "Failed to delete the report" }

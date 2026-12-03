@@ -16,6 +16,14 @@ export function normalizeTags(input: string[] | string): string[] {
   return tags
 }
 
+export type TagChanges = { add?: string[]; remove?: string[] }
+
+// applied to the tags the row holds at write time, so edits from two tabs merge instead of overwriting each other
+export function applyTagChanges(current: string[], { add = [], remove = [] }: TagChanges): string[] {
+  const removed = new Set([...remove.map((tag) => tag.trim()), ...normalizeTags(remove)])
+  return normalizeTags([...current.filter((tag) => !removed.has(tag)), ...add])
+}
+
 export function countTags(reports: { tags: string[] }[]): TagCount[] {
   const counts = new Map<string, number>()
   for (const report of reports) {

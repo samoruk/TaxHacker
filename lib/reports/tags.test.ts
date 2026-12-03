@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { countTags, normalizeTags, REPORT_TAG_MAX_LENGTH, REPORT_TAGS_MAX, tagSuggestions } from "@/lib/reports/tags"
+import {
+  applyTagChanges,
+  countTags,
+  normalizeTags,
+  REPORT_TAG_MAX_LENGTH,
+  REPORT_TAGS_MAX,
+  tagSuggestions,
+} from "@/lib/reports/tags"
 
 describe("normalizeTags", () => {
   it("trims, lowercases and collapses inner whitespace", () => {
@@ -27,6 +34,37 @@ describe("normalizeTags", () => {
     expect(tags).toHaveLength(REPORT_TAGS_MAX)
     expect(tags[0]).toBe("t0")
     expect(tags.at(-1)).toBe(`t${REPORT_TAGS_MAX - 1}`)
+  })
+})
+
+describe("applyTagChanges", () => {
+  it("adds a normalized tag after the current ones", () => {
+    expect(applyTagChanges(["isa"], { add: ["  Pension "] })).toEqual(["isa", "pension"])
+  })
+
+  it("removes a tag and keeps the rest in order", () => {
+    expect(applyTagChanges(["isa", "pension", "mortgage"], { remove: ["pension"] })).toEqual(["isa", "mortgage"])
+  })
+
+  it("merges a change made from a stale view with what another tab saved meanwhile", () => {
+    // tab A saw ["isa"] and adds "pension"; tab B already replaced the row's tags with ["isa", "mortgage"]
+    expect(applyTagChanges(["isa", "mortgage"], { add: ["pension"] })).toEqual(["isa", "mortgage", "pension"])
+    // tab B removes "isa" after tab A added "pension"
+    expect(applyTagChanges(["isa", "mortgage", "pension"], { remove: ["isa"] })).toEqual(["mortgage", "pension"])
+  })
+
+  it("ignores a duplicate add and the removal of an absent tag", () => {
+    expect(applyTagChanges(["isa"], { add: ["ISA"], remove: ["gone"] })).toEqual(["isa"])
+  })
+
+  it("removes a stored tag whatever case the request uses and clears the last tag", () => {
+    expect(applyTagChanges(["isa"], { remove: [" ISA "] })).toEqual([])
+    expect(applyTagChanges([], {})).toEqual([])
+  })
+
+  it("keeps the tag cap", () => {
+    const full = Array.from({ length: REPORT_TAGS_MAX }, (_, index) => `t${index}`)
+    expect(applyTagChanges(full, { add: ["extra"] })).toEqual(full)
   })
 })
 

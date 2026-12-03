@@ -4,7 +4,14 @@ import { updateReportAction } from "@/app/(app)/reports/actions"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { reportsListHref } from "@/lib/reports/links"
-import { normalizeTags, REPORT_TAG_MAX_LENGTH, REPORT_TAGS_MAX, TagCount, tagSuggestions } from "@/lib/reports/tags"
+import {
+  applyTagChanges,
+  normalizeTags,
+  REPORT_TAG_MAX_LENGTH,
+  REPORT_TAGS_MAX,
+  TagCount,
+  tagSuggestions,
+} from "@/lib/reports/tags"
 import { Loader2, Plus, X } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useState } from "react"
@@ -30,20 +37,22 @@ export function ReportTagsEditor({
     setCurrent(tagsKey ? tagsKey.split("\n") : [])
   }, [tagsKey])
 
-  const save = async (next: string[]): Promise<void> => {
+  // sends the change rather than the whole list, so a save from another tab is merged instead of overwritten
+  const save = async (change: { add?: string; remove?: string }, next: string[]): Promise<void> => {
     const previous = current
     setCurrent(next)
     setIsSaving(true)
     const formData = new FormData()
     formData.set("reportId", reportId)
-    // an empty entry still sends the field, so removing the last tag clears the list
-    if (!next.length) formData.append("tags", "")
-    for (const tag of next) formData.append("tags", tag)
+    if (change.add) formData.append("addTags", change.add)
+    if (change.remove) formData.append("removeTags", change.remove)
     try {
       const result = await updateReportAction(formData)
       if (!result.success) {
         setCurrent(previous)
         toast.error(result.error || "Failed to save the tags")
+      } else if (result.data) {
+        setCurrent(result.data.tags)
       }
     } catch (error) {
       console.error("Failed to save report tags:", error)
@@ -59,12 +68,12 @@ export function ReportTagsEditor({
     const next = normalizeTags([...current, value])
     setInput("")
     if (next.length === current.length) return
-    void save(next)
+    void save({ add: value }, next)
   }
 
   const remove = (tag: string): void => {
     if (isSaving) return
-    void save(current.filter((existing) => existing !== tag))
+    void save({ remove: tag }, applyTagChanges(current, { remove: [tag] }))
   }
 
   const close = (): void => {
@@ -81,9 +90,9 @@ export function ReportTagsEditor({
         {current.map((tag) => (
           <span
             key={tag}
-            className="inline-flex items-center gap-1 rounded-md bg-secondary pl-2 pr-1 py-0.5 text-xs text-secondary-foreground"
+            className="inline-flex max-w-full items-center gap-1 rounded-md bg-secondary pl-2 pr-1 py-0.5 text-xs text-secondary-foreground"
           >
-            <Link href={reportsListHref({ tag })} className="hover:underline">
+            <Link href={reportsListHref({ tag })} className="min-w-0 break-all hover:underline">
               {tag}
             </Link>
             <button
