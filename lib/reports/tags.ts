@@ -25,3 +25,12 @@ export function countTags(reports: { tags: string[] }[]): TagCount[] {
     .map(([tag, count]) => ({ tag, count }))
     .sort((a, b) => b.count - a.count || (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0))
 }
+
+// tags of other reports for the editor: not on this report yet, prefix matches first, then by how often they are used
+export function tagSuggestions(all: TagCount[], current: string[], input: string, limit = 8): string[] {
+  const query = input.trim().toLowerCase().replace(/\s+/g, " ")
+  const candidates = all.map(({ tag }) => tag).filter((tag) => !current.includes(tag) && tag.includes(query))
+  const prefixed = candidates.filter((tag) => tag.startsWith(query))
+  const others = candidates.filter((tag) => !tag.startsWith(query))
+  return [...prefixed, ...others].slice(0, Math.max(0, limit))
+}

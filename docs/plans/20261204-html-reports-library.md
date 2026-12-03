@@ -266,24 +266,27 @@
 - Create: `app/(app)/reports/[reportId]/loading.tsx`
 - Create: `components/reports/report-header.tsx`
 - Create: `components/reports/report-tags-editor.tsx`
+- ➕ Modify: `lib/reports/links.ts` (`reportRawHref`, `reportDownloadHref`), `lib/reports/tags.ts` (`tagSuggestions`),
+  `lib/reports/replace.ts` (`committedAfterError`, `leftoverError`, `unknown` outcome), `models/reports.ts`
+  (`getReportUncached` for the re-read after an error) and the tests beside them
 
-- [ ] header bar: back, inline-editable title, tags editor with suggestions from `getReportTags`, Replace file (file
+- [x] header bar: back, inline-editable title, tags editor with suggestions from `getReportTags`, Replace file (file
       picker → `replaceReportAction`), Download, Open in new tab (raw route), Delete with confirm → back to list
-- [ ] full-height `<iframe sandbox="allow-scripts allow-popups allow-forms allow-modals allow-downloads"
+- [x] full-height `<iframe sandbox="allow-scripts allow-popups allow-forms allow-modals allow-downloads"
       src=".../raw">`
-- [ ] file missing on disk: message in place of the frame, Delete still offered
-- [ ] tests: none expected beyond Task 1–4 helpers; add one for any new pure helper
-- [ ] ➕ (Codex review of 94c0e87, MINOR) `app/(app)/reports/actions.ts`: on an uncertain DB outcome (error that is
+- [x] file missing on disk: message in place of the frame, Delete still offered
+- [x] tests: none expected beyond Task 1–4 helpers; add one for any new pure helper
+- [x] ➕ (Codex review of 94c0e87, MINOR) `app/(app)/reports/actions.ts`: on an uncertain DB outcome (error that is
       not a clean rejection) re-read the row before unlinking, so a committed row never loses its file; a failed
       unlink of a new file is reported, not only logged
-- [ ] ➕ (Codex review of 94c0e87, MINOR) `app/(app)/reports/actions.ts` upload: process files in order (read → hash
+- [x] ➕ (Codex review of 94c0e87, MINOR) `app/(app)/reports/actions.ts` upload: process files in order (read → hash
       → check → write → row) keeping only per-hash results, not every file's bytes; one failed read rejects that
       file, not the batch
-- [ ] ➕ (Codex review of 7e42b7b, MINOR) `lib/reports/html.ts`: numeric references with many leading zeros that
+- [x] ➕ (Codex review of 7e42b7b, MINOR) `lib/reports/html.ts`: numeric references with many leading zeros that
       cross a decode window are decoded like `decodeEntities` does, still linear; test with a padded `&#0…65;`
-- [ ] ➕ (Codex review of 7e42b7b, MINOR) `lib/reports/html.ts`: a `>` inside a quoted attribute does not end the
+- [x] ➕ (Codex review of 7e42b7b, MINOR) `lib/reports/html.ts`: a `>` inside a quoted attribute does not end the
       tag (forward-only quote scan); test with `data-label="a > b"`
-- [ ] run `npm test`, `npm run typecheck:test`, `npm run lint`, `npm run build` - must pass before Task 7
+- [x] run `npm test`, `npm run typecheck:test`, `npm run lint`, `npm run build` - must pass before Task 7
 
 ### Task 7: Reports in the in-app backup and restore
 

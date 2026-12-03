@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { reportHref, reportListFilters, reportsListHref } from "@/lib/reports/links"
+import { reportDownloadHref, reportHref, reportListFilters, reportRawHref, reportsListHref } from "@/lib/reports/links"
 
 const ID = "3f2a8c1e-9b4d-4e7a-8c21-5d6f7a8b9c0d"
 
@@ -52,5 +52,17 @@ describe("reportHref", () => {
 
   it("encodes anything that is not a plain id", () => {
     expect(reportHref("a/b")).toBe("/reports/a%2Fb")
+  })
+})
+
+describe("reportRawHref and reportDownloadHref", () => {
+  it("point at the routes under the report", () => {
+    expect(reportRawHref(ID)).toBe(`/reports/${ID}/raw`)
+    expect(reportDownloadHref(ID)).toBe(`/reports/${ID}/download`)
+  })
+
+  it("encode the id", () => {
+    expect(reportRawHref("a/b")).toBe("/reports/a%2Fb/raw")
+    expect(reportDownloadHref("a?b")).toBe("/reports/a%3Fb/download")
   })
 })

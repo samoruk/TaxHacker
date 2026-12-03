@@ -23,3 +23,11 @@ export function reportsListHref({ q, tag }: Partial<ReportListFilters>): string 
 export function reportHref(id: string): string {
   return `/reports/${encodeURIComponent(id)}`
 }
+
+export function reportRawHref(id: string): string {
+  return `${reportHref(id)}/raw`
+}
+
+export function reportDownloadHref(id: string): string {
+  return `${reportHref(id)}/download`
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { countTags, normalizeTags, REPORT_TAG_MAX_LENGTH, REPORT_TAGS_MAX } from "@/lib/reports/tags"
+import { countTags, normalizeTags, REPORT_TAG_MAX_LENGTH, REPORT_TAGS_MAX, tagSuggestions } from "@/lib/reports/tags"
 
 describe("normalizeTags", () => {
   it("trims, lowercases and collapses inner whitespace", () => {
@@ -46,5 +46,36 @@ describe("countTags", () => {
       { tag: "b", count: 1 },
     ])
     expect(countTags([])).toEqual([])
+  })
+})
+
+describe("tagSuggestions", () => {
+  const all = [
+    { tag: "tax", count: 5 },
+    { tag: "kiwisaver", count: 3 },
+    { tag: "pension tax", count: 2 },
+    { tag: "taxes", count: 1 },
+  ]
+
+  it("offers every tag not on the report, most used first, when nothing is typed", () => {
+    expect(tagSuggestions(all, ["kiwisaver"], "")).toEqual(["tax", "pension tax", "taxes"])
+  })
+
+  it("puts prefix matches before other matches", () => {
+    expect(tagSuggestions(all, [], "tax")).toEqual(["tax", "taxes", "pension tax"])
+  })
+
+  it("matches case and whitespace insensitively", () => {
+    expect(tagSuggestions(all, [], "  PENSION   t")).toEqual(["pension tax"])
+  })
+
+  it("leaves out tags already on the report and answers empty when nothing matches", () => {
+    expect(tagSuggestions(all, ["tax", "taxes"], "tax")).toEqual(["pension tax"])
+    expect(tagSuggestions(all, [], "mortgage")).toEqual([])
+  })
+
+  it("stops at the limit", () => {
+    expect(tagSuggestions(all, [], "", 2)).toEqual(["tax", "kiwisaver"])
+    expect(tagSuggestions(all, [], "", -1)).toEqual([])
   })
 })
