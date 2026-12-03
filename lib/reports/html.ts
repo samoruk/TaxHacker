@@ -78,7 +78,7 @@ function collapseWhitespace(text: string): string {
 }
 
 // never ends on half of a surrogate pair
-function cap(text: string, max: number): string {
+export function capText(text: string, max: number): string {
   if (text.length <= max) return text
   const cut = text.slice(0, max)
   const last = cut.charCodeAt(cut.length - 1)
@@ -116,7 +116,7 @@ class TextSink {
   }
 
   value(): string {
-    return cap(this.parts.join(""), this.max)
+    return capText(this.parts.join(""), this.max)
   }
 
   private words(text: string): void {
@@ -219,7 +219,7 @@ export function extractTitle(html: string, filename: string): string {
       return false
     },
   })
-  return cap(sink.value() || titleFromFilename(filename), REPORT_TITLE_MAX_LENGTH)
+  return capText(sink.value() || titleFromFilename(filename), REPORT_TITLE_MAX_LENGTH)
 }
 
 export function extractSearchText(html: string): string {

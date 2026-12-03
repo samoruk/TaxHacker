@@ -1,10 +1,14 @@
+import { capText, REPORT_TITLE_MAX_LENGTH } from "./html"
+
 export const REPORT_MAX_BYTES = 20 * 1024 * 1024
 export const REPORT_EXTENSIONS = [".html", ".htm"] as const
 export const REPORT_ACCEPT = REPORT_EXTENSIONS.join(",")
 
 export type ReportUploadCheck = { ok: true } | { ok: false; reason: string }
 
-const REPORT_PATH = /^reports\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\.\d+)?\.html$/i
+// the fixed parts stay case-sensitive, so only the exact shape reportFilePath builds (any hex case) passes
+const REPORT_PATH =
+  /^reports\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(\.\d+)?\.html$/
 
 export function checkReportUpload({ name, size }: { name: string; size: number }): ReportUploadCheck {
   const lower = name.trim().toLowerCase()
@@ -22,4 +26,47 @@ export function reportFilePath(id: string, stamp?: number): string {
 
 export function isValidReportPath(value: unknown): value is string {
   return typeof value === "string" && REPORT_PATH.test(value)
+}
+
+export type UploadClass =
+  | { kind: "store" }
+  | { kind: "unchanged" }
+  | { kind: "duplicate"; existingId: string }
+  | { kind: "rejected"; reason: string }
+
+// reportId is set on replace, where the report's own current file is "unchanged" rather than a duplicate
+export function classifyUpload(check: ReportUploadCheck, owner: { id: string } | null, reportId?: string): UploadClass {
+  if (!check.ok) return { kind: "rejected", reason: check.reason }
+  if (!owner) return { kind: "store" }
+  if (reportId !== undefined && owner.id === reportId) return { kind: "unchanged" }
+  return { kind: "duplicate", existingId: owner.id }
+}
+
+export type ReportUploadResult =
+  | { name: string; status: "added"; id: string }
+  | { name: string; status: "duplicate"; existingId: string }
+  | { name: string; status: "rejected"; reason: string }
+
+// a later copy of the same bytes in one batch shares the first copy's fate
+export function batchDuplicateResult(name: string, first: ReportUploadResult): ReportUploadResult {
+  if (first.status === "added") return { name, status: "duplicate", existingId: first.id }
+  if (first.status === "duplicate") return { name, status: "duplicate", existingId: first.existingId }
+  return { name, status: "rejected", reason: first.reason }
+}
+
+// a batch where nothing new was stored is a refusal, like the Files upload
+export function reportUploadOutcome(results: ReportUploadResult[]): { success: boolean; error: string | null } {
+  if (results.some((result) => result.status === "added")) return { success: true, error: null }
+  if (!results.length) return { success: false, error: "No files to upload" }
+  const reasons = results.map((result) => {
+    if (result.status === "rejected") return `${result.name}: ${result.reason}`
+    return `${result.name}: already in Reports`
+  })
+  return { success: false, error: reasons.join("; ") }
+}
+
+export function reportTitleInput(value: unknown): string | null {
+  if (typeof value !== "string") return null
+  const title = capText(value.trim().replace(/\s+/g, " "), REPORT_TITLE_MAX_LENGTH).trim()
+  return title || null
 }

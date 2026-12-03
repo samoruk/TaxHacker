@@ -3,6 +3,10 @@ export const REPORT_EXCERPT_LENGTH = 160
 // cuts closer than this to a space move to it, so the excerpt does not start or end mid-word
 const WORD_SNAP = 20
 
+function isLowSurrogate(code: number): boolean {
+  return code >= 0xdc00 && code <= 0xdfff
+}
+
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
@@ -28,6 +32,9 @@ export function searchExcerpt(text: string, query: string, length = REPORT_EXCER
     const space = text.lastIndexOf(" ", end)
     if (space >= matchEnd && end - space <= WORD_SNAP) end = space
   }
+  // a cut inside a surrogate pair widens by one, so an emoji at either end stays whole
+  if (start > 0 && isLowSurrogate(text.charCodeAt(start))) start--
+  if (end < text.length && isLowSurrogate(text.charCodeAt(end))) end++
 
   const body = text.slice(start, end).trim()
   return `${start > 0 ? "…" : ""}${body}${end < text.length ? "…" : ""}`

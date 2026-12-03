@@ -182,26 +182,31 @@
 - Create: `app/(app)/reports/actions.ts`
 - Modify: `lib/reports/upload.ts`
 - Modify: `lib/reports/upload.test.ts`
+- ➕ Create: `lib/reports/paths.ts` (`resolveReportPath`, the whitelist + `startsWith(dir + sep)` guard, reused by
+  Task 4's routes)
+- ➕ Create: `lib/reports/paths.test.ts`
+- ➕ Modify: `lib/reports/html.ts` (`capText` exported for the title input), `lib/reports/excerpt.ts` and the
+  tests beside them
 
-- [ ] `uploadReportsAction(formData)`: files one at a time, `dedupeBatch` within the batch, P2002 → duplicate,
+- [x] `uploadReportsAction(formData)`: files one at a time, `dedupeBatch` within the batch, P2002 → duplicate,
       storage check before each write and one storage recompute after, per-file `added | duplicate | rejected`
       results, `{ success, data, error }`
-- [ ] `replaceReportAction(formData)`: replace flow; refuses a hash owned by another report; old file removed last;
+- [x] `replaceReportAction(formData)`: replace flow; refuses a hash owned by another report; old file removed last;
       storage recompute
-- [ ] `updateReportAction(formData)`: title (trimmed, non-empty, capped) and tags via `normalizeTags`
-- [ ] `deleteReportAction(formData)`: row then file through the path guard; a missing file is not an error; storage
+- [x] `updateReportAction(formData)`: title (trimmed, non-empty, capped) and tags via `normalizeTags`
+- [x] `deleteReportAction(formData)`: row then file through the path guard; a missing file is not an error; storage
       recompute
-- [ ] move any branching that decides an outcome (e.g. `classifyUpload(check, existingHashOwner, reportId?)`) into
+- [x] move any branching that decides an outcome (e.g. `classifyUpload(check, existingHashOwner, reportId?)`) into
       `lib/reports/upload.ts` and test it: new, duplicate on upload, same file on replace of itself, duplicate of
       another report on replace, rejected
-- [ ] ➕ (Codex review of b9a9bf5, MINOR) `lib/reports/html.ts`: comments inside script/style raw text no longer
+- [x] ➕ (Codex review of b9a9bf5, MINOR) `lib/reports/html.ts`: comments inside script/style raw text no longer
       swallow later visible text; nested `<template>` fully excluded; entity lookup uses own keys only, so
       `&constructor;` stays literal; tests for each
-- [ ] ➕ (Codex review of b9a9bf5, MINOR) `lib/reports/excerpt.ts`: excerpt boundaries never split a surrogate pair;
+- [x] ➕ (Codex review of b9a9bf5, MINOR) `lib/reports/excerpt.ts`: excerpt boundaries never split a surrogate pair;
       test with emoji at both cut ends
-- [ ] ➕ (Codex review of b9a9bf5, MINOR) `lib/reports/upload.ts`: `isValidReportPath` keeps `reports/` and `.html`
+- [x] ➕ (Codex review of b9a9bf5, MINOR) `lib/reports/upload.ts`: `isValidReportPath` keeps `reports/` and `.html`
       case-sensitive, hex either case; tests for `Reports/…` and `….HTML` rejected
-- [ ] run `npm test`, `npm run typecheck:test`, `npm run lint` - must pass before Task 4
+- [x] run `npm test`, `npm run typecheck:test`, `npm run lint` - must pass before Task 4
 
 ### Task 4: Raw and download routes with isolation headers
 

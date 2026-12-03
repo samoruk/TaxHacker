@@ -47,6 +47,20 @@ describe("searchExcerpt", () => {
     expect(searchExcerpt("costxnetx", "c.st")).toBeNull()
   })
 
+  it("never splits a surrogate pair at either cut end", () => {
+    const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
+    for (const pad of ["", "a"]) {
+      for (const tail of ["", "b"]) {
+        const text = `${pad}${"😀".repeat(100)} match ${"😀".repeat(100)}${tail}`
+        const excerpt = searchExcerpt(text, "match")!
+        expect(excerpt, `${pad}|${tail}`).not.toMatch(lone)
+        expect(excerpt.startsWith("…😀")).toBe(true)
+        expect(excerpt.endsWith("😀…")).toBe(true)
+        expect(excerpt).toContain(" match ")
+      }
+    }
+  })
+
   it("returns null without a match, an empty query or empty text", () => {
     expect(searchExcerpt("pension advice", "isa")).toBeNull()
     expect(searchExcerpt("pension advice", "   ")).toBeNull()
