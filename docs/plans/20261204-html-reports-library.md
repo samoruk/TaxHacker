@@ -296,27 +296,32 @@
 - Modify: `app/(app)/settings/backups/data/route.ts`
 - Create: `lib/reports/backup-rows.ts`
 - Create: `lib/reports/backup-rows.test.ts`
+- ➕ Create: `lib/backups/rows.ts` (`preprocessRowData` moved out of `models/backups.ts` so the tests run it)
+- ➕ Create: `lib/backups/upload-entries.ts` and `lib/backups/upload-entries.test.ts` (posix export names, restore
+  lookup that also finds the backslash names of older Windows exports, shared by Files and Reports)
+- ➕ Modify: `lib/reports/headers.ts`, `lib/reports/headers.test.ts`, `components/reports/reports-search.tsx`,
+  `components/files/screen-drop-area.tsx`
 
-- [ ] `backup-rows.ts`: `reportToBackupRow(row)` (no `searchText`) and `reportFromBackupRow(json)` that survives
+- [x] `backup-rows.ts`: `reportToBackupRow(row)` (no `searchText`) and `reportFromBackupRow(json)` that survives
       `preprocessRowData`: `String(...)` on title/filename, backslashes → `/`, `isValidReportPath` or null, tags
       normalised (array or null), `archivedDate` for `createdAt`, `id` kept, `searchText: ""`, `size` a number
-- [ ] `MODEL_BACKUP`: append a `reports.json` entry using them (any position is cleared by `cleanupUserTables`)
-- [ ] export: zip entry names as posix relative paths (`path.relative(...).split(path.sep).join("/")`) in
+- [x] `MODEL_BACKUP`: append a `reports.json` entry using them (any position is cleared by `cleanupUserTables`)
+- [x] export: zip entry names as posix relative paths (`path.relative(...).split(path.sep).join("/")`) in
       `data/route.ts`
-- [ ] restore: after the attachments loop, for each restored report look up `path.posix.join("data/uploads", p)`,
+- [x] restore: after the attachments loop, for each restored report look up `path.posix.join("data/uploads", p)`,
       write it under the reports directory with the guard, recompute `searchText` and `size` from the bytes; a
       report whose file is missing stays (file-missing state); count "Restored reports"
-- [ ] tests: row round trip, title `"2025"` arriving as a number, `searchText`/tags arriving as `null`, Windows
+- [x] tests: row round trip, title `"2025"` arriving as a number, `searchText`/tags arriving as `null`, Windows
       backslash path, path outside `reports/` → null, missing/invalid fields
-- [ ] ➕ (Codex review of 8a22e75, MINOR) `lib/reports/headers.ts`: sanitize the ASCII fallback after NFKD
+- [x] ➕ (Codex review of 8a22e75, MINOR) `lib/reports/headers.ts`: sanitize the ASCII fallback after NFKD
       (fullwidth quotes become `"`), no percent-triplets in the fallback; test with fullwidth quotes
-- [ ] ➕ (Codex review of 8a22e75, MINOR) `lib/reports/headers.ts`: bound the filename in both forms (keep the
+- [x] ➕ (Codex review of 8a22e75, MINOR) `lib/reports/headers.ts`: bound the filename in both forms (keep the
       extension, valid UTF-8) so Content-Disposition stays small; test with a 2 000-char name
-- [ ] ➕ (Codex review of d982aac, MINOR) `components/reports/reports-search.tsx`: a tag click cancels the pending
+- [x] ➕ (Codex review of d982aac, MINOR) `components/reports/reports-search.tsx`: a tag click cancels the pending
       query debounce (or both go through one pending filter state), so a late timer cannot restore the old tag
-- [ ] ➕ (Codex review of d982aac, MINOR) `components/files/screen-drop-area.tsx`: entering `/reports` clears drag
+- [x] ➕ (Codex review of d982aac, MINOR) `components/files/screen-drop-area.tsx`: entering `/reports` clears drag
       state and counter, and the full-screen overlay is not rendered on `/reports`
-- [ ] run `npm test`, `npm run typecheck:test`, `npm run lint`, `npm run build` - must pass before Task 8
+- [x] run `npm test`, `npm run typecheck:test`, `npm run lint`, `npm run build` - must pass before Task 8
 
 ### Task 8: Verify acceptance criteria
 - [ ] every Overview item implemented: upload (multi, duplicate, rejected), search by body word, tag filter,

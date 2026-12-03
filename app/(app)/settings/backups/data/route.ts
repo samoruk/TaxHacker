@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@/lib/auth"
+import { uploadEntryName } from "@/lib/backups/upload-entries"
 import { fileExists, getUserUploadsDirectory } from "@/lib/files"
 import { MODEL_BACKUP, modelToJSON } from "@/models/backups"
 import fs from "fs/promises"
@@ -62,11 +63,11 @@ export async function GET() {
               MAX_FILE_SIZE / 1024 / 1024
             }MB limit)`
           )
-          return
+          continue
         }
 
         const fileContent = await fs.readFile(file)
-        uploadsFolder.file(file.replace(userUploadsDirectory, ""), fileContent)
+        uploadsFolder.file(uploadEntryName(userUploadsDirectory, file), fileContent)
       } catch (error) {
         console.error(`Error reading file ${file}:`, error)
       }

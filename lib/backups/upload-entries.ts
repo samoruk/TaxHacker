@@ -1,0 +1,18 @@
+import path from "path"
+
+export const BACKUP_UPLOADS_FOLDER = "data/uploads"
+
+// always "/" in the archive, so an export made on Windows restores anywhere
+export function uploadEntryName(
+  uploadsDirectory: string,
+  filePath: string,
+  platformPath: path.PlatformPath = path
+): string {
+  return platformPath.relative(uploadsDirectory, filePath).split(platformPath.sep).join("/")
+}
+
+// older Windows exports wrote names like "data/uploads/\unsorted\a.pdf", so restore tries that spelling second
+export function uploadEntryCandidates(relativePath: string): string[] {
+  const posix = path.posix.normalize(relativePath.replace(/\\/g, "/")).replace(/^\/+/, "")
+  return [path.posix.join(BACKUP_UPLOADS_FOLDER, posix), `${BACKUP_UPLOADS_FOLDER}/\\${posix.replace(/\//g, "\\")}`]
+}

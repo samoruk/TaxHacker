@@ -1,11 +1,15 @@
 import { parseFileAnalysis } from "@/lib/analyze-file"
 import { prisma } from "@/lib/db"
+import { preprocessRowData } from "@/lib/backups/rows"
 import { archivedDate, itemsFromBackupRows, itemsToBackupRows } from "@/lib/items/backup-rows"
+import { reportFromBackupRow, reportToBackupRow } from "@/lib/reports/backup-rows"
+import { reportFilePath } from "@/lib/reports/upload"
 
 type BackupSetting = {
   filename: string
   model: any
   include?: Record<string, unknown>
+  omit?: Record<string, boolean>
   backup: (userId: string, row: any) => Record<string, any>
   restore: (userId: string, json: Record<string, any>) => any
 }
@@ -251,10 +255,34 @@ export const MODEL_BACKUP: BackupSetting[] = [
       }
     },
   },
+  {
+    filename: "reports.json",
+    model: prisma.report,
+    omit: { searchText: true },
+    backup: (userId: string, row: any) => reportToBackupRow(row),
+    restore: (userId: string, json: any) => {
+      const report = reportFromBackupRow(json)
+      if (!report) throw new Error("Report row without a valid id")
+      return {
+        ...report,
+        // an archived path that is not one of this report's own files is never trusted
+        path: report.path ?? reportFilePath(report.id),
+        user: {
+          connect: {
+            id: userId,
+          },
+        },
+      }
+    },
+  },
 ]
 
 export async function modelToJSON(userId: string, backupSettings: BackupSetting): Promise<string> {
-  const data = await backupSettings.model.findMany({ where: { userId }, include: backupSettings.include })
+  const data = await backupSettings.model.findMany({
+    where: { userId },
+    include: backupSettings.include,
+    omit: backupSettings.omit,
+  })
 
   if (!data || data.length === 0) {
     return "[]"
@@ -299,43 +327,4 @@ export async function modelFromJSON(
     console.error(`Error parsing JSON content:`, error)
     return 0
   }
-}
-
-function preprocessRowData(row: Record<string, any>): Record<string, any> {
-  const processedRow: Record<string, any> = {}
-
-  for (const [key, value] of Object.entries(row)) {
-    if (value === "" || value === "null" || value === undefined) {
-      processedRow[key] = null
-      continue
-    }
-
-    // Try to parse JSON for object fields
-    if (typeof value === "string" && (value.startsWith("{") || value.startsWith("["))) {
-      try {
-        processedRow[key] = JSON.parse(value)
-        continue
-      } catch (e) {
-        // Not valid JSON, continue with normal processing
-      }
-    }
-
-    // Handle dates (checking for ISO date format)
-    if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z?$/.test(value)) {
-      processedRow[key] = new Date(value)
-      continue
-    }
-
-    // Handle numbers
-    if (typeof value === "string" && !isNaN(Number(value)) && key !== "id" && !key.endsWith("Code")) {
-      // Convert numbers but preserving string IDs
-      processedRow[key] = Number(value)
-      continue
-    }
-
-    // Default: keep as is
-    processedRow[key] = value
-  }
-
-  return processedRow
 }

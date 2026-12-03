@@ -3,10 +3,15 @@
 import { ActionState } from "@/lib/actions"
 import { getCurrentUser } from "@/lib/auth"
 import { prisma } from "@/lib/db"
-import { getUserUploadsDirectory } from "@/lib/files"
+import { uploadEntryCandidates } from "@/lib/backups/upload-entries"
+import { getUserReportsDirectory, getUserUploadsDirectory } from "@/lib/files"
+import { sha256Hex } from "@/lib/files/hash"
 import { ItemRebuildResult, rebuildCounters } from "@/lib/items/rebuild"
+import { extractSearchText } from "@/lib/reports/html"
+import { resolveReportPath } from "@/lib/reports/paths"
 import { MODEL_BACKUP, modelFromJSON } from "@/models/backups"
 import { rebuildItemData } from "@/models/transaction-items"
+import { User } from "@prisma/client"
 import fs from "fs/promises"
 import JSZip from "jszip"
 import { revalidatePath } from "next/cache"
@@ -106,8 +111,7 @@ export async function restoreBackupAction(
       for (const file of files) {
         // backups made on windows store paths with backslashes, which never match zip entries on linux
         const filePathWithoutPrefix = path.normalize(file.path.replace(/\\/g, "/").replace(/^.*\/uploads\//, ""))
-        const zipFilePath = path.join("data/uploads", filePathWithoutPrefix)
-        const zipFile = zip.file(zipFilePath)
+        const zipFile = findUploadEntry(zip, filePathWithoutPrefix)
         if (!zipFile) {
           console.log(`File ${file.path} not found in backup`)
           continue
@@ -145,6 +149,16 @@ export async function restoreBackupAction(
       }
     }
 
+    try {
+      counters["Restored reports"] = await restoreReportFiles(user, zip)
+    } catch (error) {
+      console.error("Error restoring report files:", error)
+      return {
+        success: false,
+        error: `Error restoring report files: ${error instanceof Error ? error.message : String(error)}`,
+      }
+    }
+
     // runs after the attachment bytes are on disk, so file hashes can be computed; old archives get their item rows here
     try {
       Object.assign(counters, rebuildCounters(await rebuildItemData(user)))
@@ -176,6 +190,53 @@ export async function rebuildItemDataAction(): Promise<ActionState<ItemRebuildRe
       error: `Error rebuilding item data: ${error instanceof Error ? error.message : String(error)}`,
     }
   }
+}
+
+function findUploadEntry(zip: JSZip, relativePath: string): JSZip.JSZipObject | null {
+  for (const name of uploadEntryCandidates(relativePath)) {
+    const entry = zip.file(name)
+    if (entry) return entry
+  }
+  return null
+}
+
+// a report whose file is not in the archive keeps its row and shows the "file missing" state
+async function restoreReportFiles(user: User, zip: JSZip): Promise<number> {
+  const reports = await prisma.report.findMany({
+    where: { userId: user.id },
+    select: { id: true, path: true, updatedAt: true },
+  })
+  const reportsDirectory = await getUserReportsDirectory(user)
+
+  let restored = 0
+  for (const report of reports) {
+    const fullPath = resolveReportPath(reportsDirectory, report.path)
+    const zipFile = fullPath ? findUploadEntry(zip, report.path) : null
+    if (!fullPath || !zipFile) {
+      console.log(`Report file ${report.path} not found in backup`)
+      continue
+    }
+
+    try {
+      const bytes = await zipFile.async("nodebuffer")
+      await fs.mkdir(path.dirname(fullPath), { recursive: true })
+      await fs.writeFile(fullPath, bytes)
+      await prisma.report.update({
+        where: { id: report.id },
+        data: {
+          size: bytes.length,
+          contentHash: sha256Hex(bytes),
+          searchText: extractSearchText(bytes.toString("utf8")),
+          // the rebuild of derived fields is not an edit, so the archived change time survives
+          updatedAt: report.updatedAt,
+        },
+      })
+      restored++
+    } catch (error) {
+      console.error(`Error restoring report file ${report.path}:`, error)
+    }
+  }
+  return restored
 }
 
 async function cleanupUserTables(userId: string) {
