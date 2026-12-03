@@ -5,7 +5,9 @@ import { getCurrentUser } from "@/lib/auth"
 import { prisma } from "@/lib/db"
 import { omittedFilesCounters } from "@/lib/backups/metadata"
 import { restoredFilePath, uploadEntryCandidates } from "@/lib/backups/upload-entries"
+import { readZipEntryBounded } from "@/lib/backups/zip-entry"
 import { getUserReportsDirectory, getUserUploadsDirectory } from "@/lib/files"
+import { removeOwnFile, writeFileExclusive } from "@/lib/files/exclusive-write"
 import { sha256Hex } from "@/lib/files/hash"
 import { locateStoredFile } from "@/lib/files/stored-path"
 import { ItemRebuildResult, rebuildCounters } from "@/lib/items/rebuild"
@@ -13,6 +15,8 @@ import { extractSearchText } from "@/lib/reports/html"
 import { resolveReportPath } from "@/lib/reports/paths"
 import { isDefiniteRejection } from "@/lib/reports/replace"
 import {
+  REPORT_RESTORE_TOTAL_MAX_BYTES,
+  reportEntryLimit,
   ReportRestoreCounts,
   reportRestoreCounters,
   RestoreClaim,
@@ -229,7 +233,8 @@ async function restoreReportFiles(user: User, zip: JSZip): Promise<ReportRestore
   })
   const reportsDirectory = await getUserReportsDirectory(user)
 
-  const counts: ReportRestoreCounts = { restored: 0, notRestored: 0, missing: 0 }
+  const counts: ReportRestoreCounts = { restored: 0, notRestored: 0, missing: 0, tooLarge: 0 }
+  let remainingBytes = REPORT_RESTORE_TOTAL_MAX_BYTES
   for (const report of reports) {
     const fullPath = resolveReportPath(reportsDirectory, report.path)
     const zipFile = fullPath ? findUploadEntry(zip, report.path) : null
@@ -238,7 +243,23 @@ async function restoreReportFiles(user: User, zip: JSZip): Promise<ReportRestore
       counts.missing++
       continue
     }
-    const outcome = await restoreReportFile(user.id, report, fullPath, zipFile)
+
+    let bytes: Buffer | null
+    try {
+      bytes = await readZipEntryBounded(zipFile, reportEntryLimit(remainingBytes))
+    } catch (error) {
+      console.error(`Error reading report file ${report.path} from backup:`, error)
+      counts.notRestored++
+      continue
+    }
+    if (!bytes) {
+      console.warn(`Report file ${report.path} is over the size limit, not restored`)
+      counts.tooLarge++
+      continue
+    }
+    remainingBytes -= bytes.length
+
+    const outcome = await restoreReportFile(user.id, report, fullPath, bytes)
     if (outcome === "restored") counts.restored++
     else counts.notRestored++
   }
@@ -251,19 +272,12 @@ async function restoreReportFile(
   userId: string,
   report: RestoringReport,
   fullPath: string,
-  zipFile: JSZip.JSZipObject
+  bytes: Buffer
 ): Promise<RestoreOutcome> {
-  let bytes: Buffer
-  try {
-    bytes = await zipFile.async("nodebuffer")
-  } catch (error) {
-    console.error(`Error reading report file ${report.path} from backup:`, error)
-    return "not-restored"
-  }
+  // the folder was wiped before the restore, so a file already there was not written by it and stays
+  if ((await writeFileExclusive(fullPath, bytes)).status !== "written") return "not-restored"
 
   const contentHash = sha256Hex(bytes)
-  if (!(await createRestoredFile(fullPath, bytes))) return "not-restored"
-
   const claim = await claimRestoredReport(userId, report, {
     size: bytes.length,
     contentHash,
@@ -272,39 +286,9 @@ async function restoreReportFile(
   const outcome = restoreClaimOutcome(claim, { path: report.path, contentHash })
   if (outcome === "not-restored") {
     console.warn(`Report ${report.id} not restored, its content is already restored for another report or it changed`)
-    await removeRestoredFile(fullPath)
+    await removeOwnFile(fullPath)
   }
   return outcome
-}
-
-// "wx" never takes over a file this restore did not write, so removing it on failure is always safe
-async function createRestoredFile(fullPath: string, bytes: Buffer): Promise<boolean> {
-  let handle: fs.FileHandle
-  try {
-    await fs.mkdir(path.dirname(fullPath), { recursive: true })
-    handle = await fs.open(fullPath, "wx")
-  } catch (error) {
-    console.error(`Error creating report file ${fullPath}:`, error)
-    return false
-  }
-  try {
-    await handle.writeFile(bytes)
-    await handle.close()
-    return true
-  } catch (error) {
-    console.error(`Error writing report file ${fullPath}:`, error)
-    await handle.close().catch(() => undefined)
-    await removeRestoredFile(fullPath)
-    return false
-  }
-}
-
-async function removeRestoredFile(fullPath: string): Promise<void> {
-  try {
-    await fs.unlink(fullPath)
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.error(`Error removing ${fullPath}:`, error)
-  }
 }
 
 async function claimRestoredReport(

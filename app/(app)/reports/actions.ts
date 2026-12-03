@@ -9,6 +9,7 @@ import {
   getUserUploadsDirectory,
   isEnoughStorageToUploadFile,
 } from "@/lib/files"
+import { removeOwnFile, writeFileExclusive } from "@/lib/files/exclusive-write"
 import { sha256Hex } from "@/lib/files/hash"
 import { extractSearchText, extractTitle } from "@/lib/reports/html"
 import { resolveReportPath } from "@/lib/reports/paths"
@@ -48,9 +49,7 @@ import {
 import { updateUser } from "@/models/users"
 import { Prisma, User } from "@prisma/client"
 import { randomInt, randomUUID } from "crypto"
-import { FileHandle, mkdir, open, unlink, writeFile } from "fs/promises"
 import { revalidatePath } from "next/cache"
-import path from "path"
 
 type IncomingReport = { name: string; check: ReportUploadCheck; bytes: Buffer; hash: string }
 
@@ -97,11 +96,6 @@ function reportIdFrom(formData: FormData): string | null {
   return typeof reportId === "string" && reportId ? reportId : null
 }
 
-async function writeReportFile(fullPath: string, bytes: Buffer): Promise<void> {
-  await mkdir(path.dirname(fullPath), { recursive: true })
-  await writeFile(fullPath, bytes)
-}
-
 async function readUploadedFile(file: File): Promise<Buffer | null> {
   try {
     return Buffer.from(await file.arrayBuffer())
@@ -117,39 +111,16 @@ async function createReplacementFile(reportsDirectory: string, id: string, bytes
     const reportPath = replacementPath(id, Date.now(), randomInt(REPLACE_RANDOM_RANGE))
     const fullPath = resolveReportPath(reportsDirectory, reportPath)
     if (!fullPath) return { error: STORE_FAILED }
-    await mkdir(path.dirname(fullPath), { recursive: true })
-    let handle: FileHandle
-    try {
-      handle = await open(fullPath, "wx")
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST") continue
-      console.error("Failed to create a report file:", error)
-      return { error: STORE_FAILED }
-    }
-    try {
-      await handle.writeFile(bytes)
-      await handle.close()
-      return { path: reportPath }
-    } catch (error) {
-      console.error("Failed to write a report file:", error)
-      await handle.close().catch(() => undefined)
-      return { error: leftoverError(STORE_FAILED, await removeReportFile(fullPath)) }
-    }
+    const write = await writeFileExclusive(fullPath, bytes)
+    if (write.status === "exists") continue
+    if (write.status === "failed") return { error: leftoverError(STORE_FAILED, write.removed) }
+    return { path: reportPath }
   }
   return { error: STORE_FAILED }
 }
 
-// a file that is already gone is what the caller wanted; false only when the file may still be there
 async function removeReportFile(fullPath: string | null): Promise<boolean> {
-  if (!fullPath) return true
-  try {
-    await unlink(fullPath)
-    return true
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return true
-    console.error("Failed to remove a report file:", error)
-    return false
-  }
+  return fullPath ? removeOwnFile(fullPath) : true
 }
 
 // the row change already happened, so a failed recount is logged instead of failing the action
@@ -176,11 +147,11 @@ async function storeNewReport(
   const reportPath = reportFilePath(id)
   const fullPath = resolveReportPath(reportsDirectory, reportPath)
   if (!fullPath) return { name, status: "rejected", reason: STORE_FAILED }
-  try {
-    await writeReportFile(fullPath, bytes)
-  } catch (error) {
-    console.error("Failed to write a report file:", error)
-    return { name, status: "rejected", reason: leftoverError(STORE_FAILED, await removeReportFile(fullPath)) }
+  // a fresh uuid never collides, so an existing file belongs to someone else and stays untouched
+  const write = await writeFileExclusive(fullPath, bytes)
+  if (write.status !== "written") {
+    const removed = write.status === "failed" ? write.removed : true
+    return { name, status: "rejected", reason: leftoverError(STORE_FAILED, removed) }
   }
 
   const html = bytes.toString("utf8")

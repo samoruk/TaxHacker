@@ -10,6 +10,8 @@ type BackupSetting = {
   model: any
   include?: Record<string, unknown>
   omit?: Record<string, boolean>
+  // the restore gets the archived JSON as it is and normalises every field itself
+  raw?: boolean
   backup: (userId: string, row: any) => Record<string, any>
   restore: (userId: string, json: Record<string, any>) => any
 }
@@ -259,6 +261,7 @@ export const MODEL_BACKUP: BackupSetting[] = [
     filename: "reports.json",
     model: prisma.report,
     omit: { searchText: true },
+    raw: true,
     backup: (userId: string, row: any) => reportToBackupRow(row),
     restore: (userId: string, json: any) => {
       const report = reportFromBackupRow(json)
@@ -311,7 +314,7 @@ export async function modelFromJSON(
 
     let insertedCount = 0
     for (const rawRecord of records) {
-      const record = preprocessRowData(rawRecord)
+      const record = backupSettings.raw ? rawRecord : preprocessRowData(rawRecord)
 
       try {
         const data = await backupSettings.restore(userId, record)

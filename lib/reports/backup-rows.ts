@@ -47,7 +47,7 @@ export function reportToBackupRow(row: StoredReport): StoredReport {
   }
 }
 
-// preprocessRowData has already turned "2025" into a number, ISO strings into dates and "[..]" into arrays
+// the row arrives as archived JSON, so text stays text ("00123", "null"); other types come from hand-edited archives
 function text(value: unknown): string | null {
   if (typeof value === "string") return value
   if (typeof value === "number" || typeof value === "boolean") return String(value)
@@ -70,7 +70,8 @@ function ownPath(value: unknown, id: string): string | null {
 }
 
 function sizeFrom(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.round(value) : 0
+  const size = typeof value === "string" && value.trim() ? Number(value) : value
+  return typeof size === "number" && Number.isFinite(size) && size > 0 ? Math.round(size) : 0
 }
 
 // null means the row cannot be restored (no usable id); a null path is replaced by the caller

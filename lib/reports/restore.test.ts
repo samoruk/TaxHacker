@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest"
+import { REPORT_MAX_BYTES } from "@/lib/reports/upload"
 import {
   placeholderReportHash,
   REPORT_FILES_MISSING_COUNTER,
+  REPORT_FILES_TOO_LARGE_COUNTER,
+  REPORT_RESTORE_TOTAL_MAX_BYTES,
+  reportEntryLimit,
   reportRestoreCounters,
   REPORTS_NOT_RESTORED_COUNTER,
   REPORTS_RESTORED_COUNTER,
@@ -50,14 +54,28 @@ describe("restoreClaimOutcome", () => {
 
 describe("reportRestoreCounters", () => {
   it("always shows restored and not restored, missing files only when there are some", () => {
-    expect(reportRestoreCounters({ restored: 2, notRestored: 0, missing: 0 })).toEqual({
+    expect(reportRestoreCounters({ restored: 2, notRestored: 0, missing: 0, tooLarge: 0 })).toEqual({
       [REPORTS_RESTORED_COUNTER]: 2,
       [REPORTS_NOT_RESTORED_COUNTER]: 0,
     })
-    expect(reportRestoreCounters({ restored: 1, notRestored: 1, missing: 3 })).toEqual({
+    expect(reportRestoreCounters({ restored: 1, notRestored: 1, missing: 3, tooLarge: 2 })).toEqual({
       [REPORTS_RESTORED_COUNTER]: 1,
       [REPORTS_NOT_RESTORED_COUNTER]: 1,
       [REPORT_FILES_MISSING_COUNTER]: 3,
+      [REPORT_FILES_TOO_LARGE_COUNTER]: 2,
     })
+  })
+})
+
+describe("reportEntryLimit", () => {
+  it("caps one entry at the upload limit", () => {
+    expect(reportEntryLimit(REPORT_RESTORE_TOTAL_MAX_BYTES)).toBe(REPORT_MAX_BYTES)
+    expect(REPORT_RESTORE_TOTAL_MAX_BYTES).toBeGreaterThan(REPORT_MAX_BYTES)
+  })
+
+  it("never grants more than is left of the whole restore", () => {
+    expect(reportEntryLimit(1000)).toBe(1000)
+    expect(reportEntryLimit(0)).toBe(0)
+    expect(reportEntryLimit(-5)).toBe(0)
   })
 })

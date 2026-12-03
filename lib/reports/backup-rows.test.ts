@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest"
-import { preprocessRowData } from "@/lib/backups/rows"
 import { reportFromBackupRow, reportToBackupRow, StoredReport } from "@/lib/reports/backup-rows"
 
 const ID = "3f2a8c1e-9b4d-4e7a-8c21-5d6f7a8b9c0d"
@@ -19,9 +18,9 @@ const REPORT: StoredReport & { searchText: string } = {
   updatedAt: new Date("2025-05-01T00:00:00.000Z"),
 }
 
-// the archive path: JSON on export, then JSON.parse and preprocessRowData before restore
+// the archive path: JSON on export, then JSON.parse; the reports entry skips preprocessRowData
 function throughArchive(row: Record<string, unknown>): Record<string, unknown> {
-  return preprocessRowData(JSON.parse(JSON.stringify(row)))
+  return JSON.parse(JSON.stringify(row))
 }
 
 function restore(overrides: Record<string, unknown>) {
@@ -66,8 +65,21 @@ describe("reportFromBackupRow", () => {
     expect(restore({ title: "[1,2]" })?.title).toBe("[1,2]")
   })
 
-  it("restores a title that looked like a date", () => {
-    expect(restore({ title: "2025-01-02T03:04:05Z" })?.title).toBe("2025-01-02T03:04:05.000Z")
+  it("restores a title that looked like a date exactly as archived", () => {
+    expect(restore({ title: "2025-01-02T03:04:05Z" })?.title).toBe("2025-01-02T03:04:05Z")
+  })
+
+  it("keeps text fields as their raw archived strings", () => {
+    expect(restore({ title: "00123", filename: "00123.html" })).toMatchObject({
+      title: "00123",
+      filename: "00123.html",
+    })
+    expect(restore({ title: "null", filename: "null" })).toMatchObject({ title: "null", filename: "null" })
+    expect(restore({ title: "1e3" })?.title).toBe("1e3")
+  })
+
+  it("still reads a title or filename stored as a number in a hand-edited archive", () => {
+    expect(restore({ title: 2025, filename: 7 })).toMatchObject({ title: "2025", filename: "7" })
   })
 
   it("falls back to the filename when the title is empty or missing", () => {
