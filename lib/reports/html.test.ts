@@ -37,6 +37,16 @@ describe("extractTitle", () => {
     const title = extractTitle(`<title>${"a".repeat(500)}</title>`, "a.html")
     expect(title).toHaveLength(REPORT_TITLE_MAX_LENGTH)
   })
+
+  it("ignores a <title> inside a comment, script or template", () => {
+    const html =
+      "<!-- <title>old</title> --><script>s='<title>js</title>'</script><template><title>t</title></template>"
+    expect(extractTitle(`${html}<title>Real</title>`, "a.html")).toBe("Real")
+  })
+
+  it("reads an unclosed title to the end of the input", () => {
+    expect(extractTitle("<title>Open  &amp; ended\n", "a.html")).toBe("Open & ended")
+  })
 })
 
 describe("decodeEntities", () => {
@@ -48,6 +58,12 @@ describe("decodeEntities", () => {
   it("leaves unknown or invalid entities alone", () => {
     expect(decodeEntities("&unknown; &#0; &#xD800; &#99999999; & alone")).toBe(
       "&unknown; &#0; &#xD800; &#99999999; & alone"
+    )
+  })
+
+  it("only knows its own entity names, not inherited object keys", () => {
+    expect(decodeEntities("&constructor; &toString; &__proto__; &hasOwnProperty;")).toBe(
+      "&constructor; &toString; &__proto__; &hasOwnProperty;"
     )
   })
 })
@@ -84,5 +100,85 @@ describe("extractSearchText", () => {
 
   it("returns an empty string for markup without text", () => {
     expect(extractSearchText("<div><img src=x></div>")).toBe("")
+  })
+
+  it("does not let a comment opener inside script or style raw text swallow later text", () => {
+    expect(extractSearchText('<script>var s = "<!--"</script><p>visible</p>')).toBe("visible")
+    expect(extractSearchText("<style>/* <!-- */</style>after<!-- c -->end")).toBe("after end")
+  })
+
+  it("only closes raw text on its own end tag", () => {
+    expect(extractSearchText("<script>a = '</scripts>'; b = '</style>'</SCRIPT >shown")).toBe("shown")
+  })
+
+  it("excludes nested templates fully", () => {
+    expect(extractSearchText("<template><template>a</template>b</template>c")).toBe("c")
+    expect(extractSearchText("x</template>y")).toBe("x y")
+  })
+
+  it("keeps a lone < that does not start a tag as text", () => {
+    expect(extractSearchText("<p>1 < 2 and 3<4</p>")).toBe("1 < 2 and 3<4")
+  })
+
+  it("drops an unterminated tag to the end of the input", () => {
+    expect(extractSearchText("<p>kept</p><a href='x")).toBe("kept")
+  })
+
+  it("decodes an entity that falls on a decoding window boundary", () => {
+    for (let pad = 8185; pad <= 8195; pad++) {
+      const text = extractSearchText(`${"x".repeat(pad)} &amp; y`)
+      expect(text.endsWith(" & y"), String(pad)).toBe(true)
+    }
+  })
+
+  it("fills the cap from text with a lot of whitespace", () => {
+    const text = extractSearchText("a \n\t ".repeat(REPORT_SEARCH_TEXT_MAX_LENGTH))
+    expect(text).toHaveLength(REPORT_SEARCH_TEXT_MAX_LENGTH)
+    expect(text.startsWith("a a a")).toBe(true)
+  })
+})
+
+describe("pathological input", () => {
+  const timed = <T>(run: () => T): { result: T; ms: number } => {
+    const started = performance.now()
+    const result = run()
+    return { result, ms: performance.now() - started }
+  }
+
+  it("handles many unterminated tags in linear time", () => {
+    const { result, ms } = timed(() => extractSearchText("<a ".repeat(200_000)))
+    expect(result).toBe("")
+    expect(ms).toBeLessThan(2000)
+  })
+
+  it("handles many lone < characters in linear time", () => {
+    const { result, ms } = timed(() => extractSearchText("1 < 2 <<".repeat(500_000)))
+    expect(result).toHaveLength(REPORT_SEARCH_TEXT_MAX_LENGTH)
+    expect(ms).toBeLessThan(2000)
+  })
+
+  it("handles many title openers without a closer in linear time", () => {
+    const html = "<title>".repeat(100_000)
+    const { result, ms } = timed(() => extractTitle(html, "a.html"))
+    expect(result.length).toBeLessThanOrEqual(REPORT_TITLE_MAX_LENGTH)
+    expect(ms).toBeLessThan(2000)
+    const search = timed(() => extractSearchText(html))
+    expect(search.result).toBe("")
+    expect(search.ms).toBeLessThan(2000)
+  })
+
+  it("handles an unterminated script or comment over megabytes in linear time", () => {
+    for (const html of ["<script>" + "x".repeat(5_000_000), "<!--" + "x".repeat(5_000_000)]) {
+      const { result, ms } = timed(() => extractSearchText(`<p>before</p>${html}`))
+      expect(result).toBe("before")
+      expect(ms).toBeLessThan(2000)
+      expect(extractTitle(html, "fallback.html")).toBe("fallback")
+    }
+  })
+
+  it("stops reading text once the cap is reached", () => {
+    const { result, ms } = timed(() => extractSearchText(`<p>${"word ".repeat(4_000_000)}</p>`))
+    expect(result).toHaveLength(REPORT_SEARCH_TEXT_MAX_LENGTH)
+    expect(ms).toBeLessThan(2000)
   })
 })
