@@ -20,7 +20,7 @@ export function checkReportUpload({ name, size }: { name: string; size: number }
   return { ok: true }
 }
 
-export function reportFilePath(id: string, stamp?: number): string {
+export function reportFilePath(id: string, stamp?: number | string): string {
   return stamp === undefined ? `reports/${id}.html` : `reports/${id}.${stamp}.html`
 }
 

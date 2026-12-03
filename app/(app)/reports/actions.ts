@@ -12,6 +12,7 @@ import { dedupeBatch } from "@/lib/files/dedupe-batch"
 import { sha256Hex } from "@/lib/files/hash"
 import { extractSearchText, extractTitle } from "@/lib/reports/html"
 import { resolveReportPath } from "@/lib/reports/paths"
+import { replacementPath, ReplaceOutcome, settleReplace } from "@/lib/reports/replace"
 import { normalizeTags } from "@/lib/reports/tags"
 import {
   batchDuplicateResult,
@@ -28,20 +29,23 @@ import {
   deleteReport,
   getReportByHash,
   getReportById,
+  replaceReportFile,
   ReportRow,
   ReportUpdateData,
   updateReport,
 } from "@/models/reports"
 import { updateUser } from "@/models/users"
 import { Prisma, User } from "@prisma/client"
-import { randomUUID } from "crypto"
-import { mkdir, unlink, writeFile } from "fs/promises"
+import { randomInt, randomUUID } from "crypto"
+import { FileHandle, mkdir, open, unlink, writeFile } from "fs/promises"
 import { revalidatePath } from "next/cache"
 import path from "path"
 
 type IncomingReport = { index: number; file: File; check: ReportUploadCheck; bytes: Buffer; hash: string }
 
 const STORE_FAILED = "Could not store the file"
+const REPLACE_ATTEMPTS = 3
+const REPLACE_RANDOM_RANGE = 1_000_000
 
 function isUniqueViolation(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002"
@@ -55,6 +59,35 @@ function reportIdFrom(formData: FormData): string | null {
 async function writeReportFile(fullPath: string, bytes: Buffer): Promise<void> {
   await mkdir(path.dirname(fullPath), { recursive: true })
   await writeFile(fullPath, bytes)
+}
+
+// "wx" never opens a file another replace created, so a file this returns is owned by this attempt alone
+async function createReplacementFile(reportsDirectory: string, id: string, bytes: Buffer): Promise<string | null> {
+  for (let attempt = 0; attempt < REPLACE_ATTEMPTS; attempt++) {
+    const reportPath = replacementPath(id, Date.now(), randomInt(REPLACE_RANDOM_RANGE))
+    const fullPath = resolveReportPath(reportsDirectory, reportPath)
+    if (!fullPath) return null
+    await mkdir(path.dirname(fullPath), { recursive: true })
+    let handle: FileHandle
+    try {
+      handle = await open(fullPath, "wx")
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") continue
+      console.error("Failed to create a report file:", error)
+      return null
+    }
+    try {
+      await handle.writeFile(bytes)
+      await handle.close()
+      return reportPath
+    } catch (error) {
+      console.error("Failed to write a report file:", error)
+      await handle.close().catch(() => undefined)
+      await removeReportFile(fullPath)
+      return null
+    }
+  }
+  return null
 }
 
 // a file that is already gone is what the caller wanted, so only other failures are logged
@@ -203,34 +236,29 @@ export async function replaceReportAction(formData: FormData): Promise<ActionSta
     if (decision.kind === "unchanged") return { success: true, data: report }
 
     const reportsDirectory = await getUserReportsDirectory(user)
-    let stamp = Date.now()
-    // two replaces in the same millisecond would otherwise write over the file the second one then removes
-    if (reportFilePath(report.id, stamp) === report.path) stamp++
-    const newPath = reportFilePath(report.id, stamp)
-    const fullPath = resolveReportPath(reportsDirectory, newPath)
-    if (!fullPath) return { success: false, error: STORE_FAILED }
+    const newPath = await createReplacementFile(reportsDirectory, report.id, bytes)
+    if (!newPath) return { success: false, error: STORE_FAILED }
 
-    let updated: ReportRow | null
+    let updated: ReportRow | null = null
+    let outcome: ReplaceOutcome
     try {
-      await writeReportFile(fullPath, bytes)
-      updated = await updateReport(report.id, user.id, {
+      updated = await replaceReportFile(report.id, user.id, report.path, {
         path: newPath,
         size: bytes.length,
         contentHash: hash,
         searchText: extractSearchText(bytes.toString("utf8")),
         filename: file.name,
       })
+      outcome = updated ? "replaced" : "stale"
     } catch (error) {
-      await removeReportFile(fullPath)
-      if (isUniqueViolation(error)) return { success: false, error: "Another report already has this file" }
-      throw error
-    }
-    if (!updated) {
-      await removeReportFile(fullPath)
-      return { success: false, error: "Report not found" }
+      outcome = isUniqueViolation(error) ? "duplicate" : "failed"
+      if (outcome === "failed") console.error("Failed to replace report file:", error)
     }
 
-    await removeReportFile(resolveReportPath(reportsDirectory, report.path))
+    const settlement = settleReplace(outcome, { oldPath: report.path, newPath })
+    await removeReportFile(resolveReportPath(reportsDirectory, settlement.remove))
+    if (!updated || settlement.error) return { success: false, error: settlement.error }
+
     await recomputeStorage(user)
     revalidatePath("/reports", "layout")
     return { success: true, data: updated }

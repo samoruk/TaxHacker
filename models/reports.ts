@@ -15,6 +15,8 @@ export type ReportCreateData = Pick<Report, "id" | "title" | "filename" | "path"
   searchText?: string
 }
 
+export type ReportFileData = Pick<Report, "path" | "size" | "contentHash" | "searchText" | "filename">
+
 export type ReportUpdateData = Partial<
   Pick<Report, "title" | "filename" | "path" | "size" | "contentHash" | "tags" | "searchText">
 >
@@ -61,6 +63,21 @@ export const updateReport = async (id: string, userId: string, data: ReportUpdat
     if (isNotFound(error)) return null
     throw error
   }
+}
+
+// matches only while the row still points at the file the caller read, so of two racing replaces one wins
+export const replaceReportFile = async (
+  id: string,
+  userId: string,
+  currentPath: string,
+  data: ReportFileData
+): Promise<ReportRow | null> => {
+  if (!isReportId(id)) return null
+  return await prisma.$transaction(async (tx) => {
+    const { count } = await tx.report.updateMany({ where: { id, userId, path: currentPath }, data })
+    if (count !== 1) return null
+    return await tx.report.findFirst({ where: { id, userId }, omit: { searchText: true } })
+  })
 }
 
 // returns the deleted row's path so the caller removes the file only after the row is gone
