@@ -312,7 +312,11 @@
       (fullwidth quotes become `"`), no percent-triplets in the fallback; test with fullwidth quotes
 - [ ] ➕ (Codex review of 8a22e75, MINOR) `lib/reports/headers.ts`: bound the filename in both forms (keep the
       extension, valid UTF-8) so Content-Disposition stays small; test with a 2 000-char name
-- [ ] run `npm test`, `npm run typecheck:test`, `npm run lint` - must pass before Task 8
+- [ ] ➕ (Codex review of d982aac, MINOR) `components/reports/reports-search.tsx`: a tag click cancels the pending
+      query debounce (or both go through one pending filter state), so a late timer cannot restore the old tag
+- [ ] ➕ (Codex review of d982aac, MINOR) `components/files/screen-drop-area.tsx`: entering `/reports` clears drag
+      state and counter, and the full-screen overlay is not rendered on `/reports`
+- [ ] run `npm test`, `npm run typecheck:test`, `npm run lint`, `npm run build` - must pass before Task 8
 
 ### Task 8: Verify acceptance criteria
 - [ ] every Overview item implemented: upload (multi, duplicate, rejected), search by body word, tag filter,
