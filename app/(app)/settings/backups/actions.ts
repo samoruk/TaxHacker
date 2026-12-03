@@ -4,6 +4,7 @@ import { ActionState } from "@/lib/actions"
 import { getCurrentUser } from "@/lib/auth"
 import { prisma } from "@/lib/db"
 import { omittedFilesCounters } from "@/lib/backups/metadata"
+import { modelRestoreCounters } from "@/lib/backups/rows"
 import { locateRestoredFile, restoredFilePath, uploadEntryCandidates } from "@/lib/backups/upload-entries"
 import { readZipEntryBounded } from "@/lib/backups/zip-entry"
 import { getUserReportsDirectory, getUserUploadsDirectory } from "@/lib/files"
@@ -115,12 +116,13 @@ export async function restoreBackupAction(
         if (jsonFile) {
           const jsonContent = await jsonFile.async("string")
           const accept = backup.filename === "files.json" ? acceptFileRow : undefined
-          const restoredCount = await modelFromJSON(user.id, backup, jsonContent, accept)
-          console.log(`Restored ${restoredCount} records from ${backup.filename}`)
-          counters[backup.filename] = restoredCount
+          const result = await modelFromJSON(user.id, backup, jsonContent, accept)
+          console.log(`Restored ${result.inserted} records from ${backup.filename}, ${result.failed} failed`)
+          Object.assign(counters, modelRestoreCounters(backup.filename, result))
         }
       } catch (error) {
         console.error(`Error restoring model from ${backup.filename}:`, error)
+        Object.assign(counters, modelRestoreCounters(backup.filename, { inserted: 0, failed: 0, unreadable: true }))
       }
     }
 

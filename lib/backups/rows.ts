@@ -1,38 +1,65 @@
-export function preprocessRowData(row: Record<string, unknown>): Record<string, unknown> {
-  const processedRow: Record<string, unknown> = {}
+import { archivedDate } from "@/lib/items/backup-rows"
 
-  for (const [key, value] of Object.entries(row)) {
-    if (value === "" || value === "null" || value === undefined) {
-      processedRow[key] = null
-      continue
-    }
+export type ArchivedFieldType = "int" | "date" | "json"
+export type ArchivedFieldTypes = Record<string, ArchivedFieldType>
 
-    // Try to parse JSON for object fields
-    if (typeof value === "string" && (value.startsWith("{") || value.startsWith("["))) {
-      try {
-        processedRow[key] = JSON.parse(value)
-        continue
-      } catch {
-        // Not valid JSON, continue with normal processing
-      }
-    }
+// the exporter writes every column as Prisma returns it, so only these non-text columns ever need converting
+export const ARCHIVED_FIELD_TYPES = {
+  categories: { createdAt: "date" },
+  projects: { createdAt: "date" },
+  fields: { options: "json" },
+  files: { metadata: "json", analysis: "json", createdAt: "date" },
+  transactions: { total: "int", convertedTotal: "int", files: "json", extra: "json", issuedAt: "date" },
+} satisfies Record<string, ArchivedFieldTypes>
 
-    // Handle dates (checking for ISO date format)
-    if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z?$/.test(value)) {
-      processedRow[key] = new Date(value)
-      continue
-    }
+function isBlank(value: unknown): boolean {
+  return value === undefined || value === null || value === "" || value === "null"
+}
 
-    // Handle numbers
-    if (typeof value === "string" && !isNaN(Number(value)) && key !== "id" && !key.endsWith("Code")) {
-      // Convert numbers but preserving string IDs
-      processedRow[key] = Number(value)
-      continue
-    }
+function archivedInt(value: unknown): number | null {
+  const number = typeof value === "string" && value.trim() !== "" ? Number(value) : value
+  return typeof number === "number" && Number.isFinite(number) ? Math.round(number) : null
+}
 
-    // Default: keep as is
-    processedRow[key] = value
+function archivedJson(value: unknown): unknown {
+  if (typeof value !== "string" || !(value.startsWith("{") || value.startsWith("["))) return value
+  try {
+    return JSON.parse(value)
+  } catch {
+    return value
   }
+}
 
+function typedValue(value: unknown, type: ArchivedFieldType): unknown {
+  // a missing date is left to the column default; other typed columns are nullable
+  if (isBlank(value)) return type === "date" ? undefined : null
+  if (type === "int") return archivedInt(value)
+  if (type === "date") return archivedDate(value)
+  return archivedJson(value)
+}
+
+// text columns stay exactly as archived, so "00123", "2025", "null" or "[draft]" in a note is never retyped
+export function preprocessRowData(
+  row: Record<string, unknown>,
+  types: ArchivedFieldTypes = {}
+): Record<string, unknown> {
+  const processedRow: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(row)) {
+    processedRow[key] = Object.hasOwn(types, key) ? typedValue(value, types[key]) : value
+  }
   return processedRow
+}
+
+// a transaction without a category or project has a null code, and connecting a null code throws
+export function connectByCode(userId: string, code: unknown) {
+  return typeof code === "string" && code !== "" ? { connect: { userId_code: { userId, code } } } : undefined
+}
+
+export type ModelRestoreResult = { inserted: number; failed: number; unreadable: boolean }
+
+export function modelRestoreCounters(filename: string, result: ModelRestoreResult): Record<string, number> {
+  const counters: Record<string, number> = { [filename]: result.inserted }
+  if (result.failed > 0) counters[`${filename} records not restored (see the server log)`] = result.failed
+  if (result.unreadable) counters[`${filename} could not be read, nothing restored from it`] = 0
+  return counters
 }

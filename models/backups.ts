@@ -1,6 +1,12 @@
 import { parseFileAnalysis } from "@/lib/analyze-file"
 import { prisma } from "@/lib/db"
-import { preprocessRowData } from "@/lib/backups/rows"
+import {
+  ARCHIVED_FIELD_TYPES,
+  ArchivedFieldTypes,
+  connectByCode,
+  ModelRestoreResult,
+  preprocessRowData,
+} from "@/lib/backups/rows"
 import { archivedDate, itemsFromBackupRows, itemsToBackupRows } from "@/lib/items/backup-rows"
 import { reportFromBackupRow, reportToBackupRow } from "@/lib/reports/backup-rows"
 import { reportFilePath } from "@/lib/reports/upload"
@@ -12,6 +18,8 @@ type BackupSetting = {
   omit?: Record<string, boolean>
   // the restore gets the archived JSON as it is and normalises every field itself
   raw?: boolean
+  // non-text columns the restore converts from the archived JSON; every other column stays as archived
+  types?: ArchivedFieldTypes
   backup: (userId: string, row: any) => Record<string, any>
   restore: (userId: string, json: Record<string, any>) => any
 }
@@ -68,6 +76,7 @@ export const MODEL_BACKUP: BackupSetting[] = [
   },
   {
     filename: "categories.json",
+    types: ARCHIVED_FIELD_TYPES.categories,
     model: prisma.category,
     backup: (userId: string, row: any) => {
       return {
@@ -96,6 +105,7 @@ export const MODEL_BACKUP: BackupSetting[] = [
   },
   {
     filename: "projects.json",
+    types: ARCHIVED_FIELD_TYPES.projects,
     model: prisma.project,
     backup: (userId: string, row: any) => {
       return {
@@ -124,6 +134,7 @@ export const MODEL_BACKUP: BackupSetting[] = [
   },
   {
     filename: "fields.json",
+    types: ARCHIVED_FIELD_TYPES.fields,
     model: prisma.field,
     backup: (userId: string, row: any) => {
       return {
@@ -160,6 +171,7 @@ export const MODEL_BACKUP: BackupSetting[] = [
   },
   {
     filename: "files.json",
+    types: ARCHIVED_FIELD_TYPES.files,
     model: prisma.file,
     backup: (userId: string, row: any) => {
       return {
@@ -196,6 +208,7 @@ export const MODEL_BACKUP: BackupSetting[] = [
   },
   {
     filename: "transactions.json",
+    types: ARCHIVED_FIELD_TYPES.transactions,
     model: prisma.transaction,
     // transactionitems has no userId, so items travel inside their transaction row
     include: { items: { orderBy: { createdAt: "asc" } } },
@@ -244,16 +257,8 @@ export const MODEL_BACKUP: BackupSetting[] = [
             id: userId,
           },
         },
-        category: {
-          connect: {
-            userId_code: { userId, code: json.categoryCode },
-          },
-        },
-        project: {
-          connect: {
-            userId_code: { userId, code: json.projectCode },
-          },
-        },
+        category: connectByCode(userId, json.categoryCode),
+        project: connectByCode(userId, json.projectCode),
       }
     },
   },
@@ -303,33 +308,33 @@ export async function modelFromJSON(
   backupSettings: BackupSetting,
   jsonContent: string,
   accept?: (data: Record<string, any>) => boolean
-): Promise<number> {
-  if (!jsonContent) return 0
+): Promise<ModelRestoreResult> {
+  const result: ModelRestoreResult = { inserted: 0, failed: 0, unreadable: false }
+  if (!jsonContent) return result
 
+  let records: unknown
   try {
-    const records = JSON.parse(jsonContent)
-
-    if (!records || records.length === 0) {
-      return 0
-    }
-
-    let insertedCount = 0
-    for (const rawRecord of records) {
-      const record = backupSettings.raw ? rawRecord : preprocessRowData(rawRecord)
-
-      try {
-        const data = await backupSettings.restore(userId, record)
-        if (accept && !accept(data)) continue
-        await backupSettings.model.create({ data })
-        insertedCount++
-      } catch (error) {
-        console.error(`Error importing record:`, error)
-      }
-    }
-
-    return insertedCount
+    records = JSON.parse(jsonContent)
   } catch (error) {
-    console.error(`Error parsing JSON content:`, error)
-    return 0
+    console.error(`Error parsing ${backupSettings.filename}:`, error)
+    return { ...result, unreadable: true }
   }
+  if (!Array.isArray(records)) {
+    console.error(`${backupSettings.filename} does not hold a list of records`)
+    return { ...result, unreadable: true }
+  }
+
+  for (const rawRecord of records) {
+    try {
+      const record = backupSettings.raw ? rawRecord : preprocessRowData(rawRecord, backupSettings.types)
+      const data = await backupSettings.restore(userId, record)
+      if (accept && !accept(data)) continue
+      await backupSettings.model.create({ data })
+      result.inserted++
+    } catch (error) {
+      console.error(`Error importing a record from ${backupSettings.filename}:`, error)
+      result.failed++
+    }
+  }
+  return result
 }
