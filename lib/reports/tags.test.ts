@@ -29,6 +29,10 @@ describe("normalizeTags", () => {
     expect(normalizeTags([long, `${"x".repeat(REPORT_TAG_MAX_LENGTH)}yy`])).toEqual(["x".repeat(REPORT_TAG_MAX_LENGTH)])
   })
 
+  it("drops NUL from tags, which postgres refuses in text", () => {
+    expect(normalizeTags(["ta\u0000x", "\u0000", "Pen\u0000sion, \u0000isa"])).toEqual(["tax", "pension", "isa"])
+  })
+
   it("caps the number of tags", () => {
     const many = Array.from({ length: REPORT_TAGS_MAX + 5 }, (_, i) => `t${i}`)
     const tags = normalizeTags(many)

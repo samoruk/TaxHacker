@@ -1,4 +1,5 @@
 import { archivedDate } from "@/lib/items/backup-rows"
+import { stripNul } from "./decode"
 import { extractTitle } from "./html"
 import { isReportId } from "./query"
 import { placeholderReportHash } from "./restore"
@@ -78,7 +79,7 @@ function sizeFrom(value: unknown): number {
 export function reportFromBackupRow(json: Record<string, unknown>): RestoredReport | null {
   const id = text(json.id)
   if (!isReportId(id)) return null
-  const filename = text(json.filename)?.trim() || FALLBACK_FILENAME
+  const filename = stripNul(text(json.filename) ?? "").trim() || FALLBACK_FILENAME
   return {
     id,
     title: reportTitleInput(text(json.title)) ?? extractTitle("", filename),

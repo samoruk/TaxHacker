@@ -96,6 +96,14 @@ describe("reportFromBackupRow", () => {
     expect(restore({ tags: "a, B" })?.tags).toEqual(["a", "b"])
   })
 
+  it("drops NUL from a hand-edited archive's title, filename and tags", () => {
+    expect(restore({ title: "Tax\u0000 plan", filename: "a\u0000.html", tags: ["t\u0000ax"] })).toMatchObject({
+      title: "Tax plan",
+      filename: "a.html",
+      tags: ["tax"],
+    })
+  })
+
   it("turns a Windows path into a posix one", () => {
     expect(restore({ path: `reports\\${ID}.html` })?.path).toBe(`reports/${ID}.html`)
   })

@@ -187,6 +187,11 @@ describe("reportTitleInput", () => {
     expect(reportTitleInput(42)).toBeNull()
   })
 
+  it("drops NUL, which postgres refuses in text", () => {
+    expect(reportTitleInput("Tax\u0000 plan\u0000")).toBe("Tax plan")
+    expect(reportTitleInput("\u0000")).toBeNull()
+  })
+
   it("caps the length without splitting a surrogate pair", () => {
     expect(reportTitleInput("a".repeat(500))).toHaveLength(REPORT_TITLE_MAX_LENGTH)
     expect(reportTitleInput(`${"a".repeat(REPORT_TITLE_MAX_LENGTH - 1)}😀`)).toHaveLength(REPORT_TITLE_MAX_LENGTH - 1)

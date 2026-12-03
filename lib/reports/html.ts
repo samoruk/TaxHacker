@@ -1,3 +1,5 @@
+import { stripNul } from "./decode"
+
 export const REPORT_TITLE_MAX_LENGTH = 200
 export const REPORT_SEARCH_TEXT_MAX_LENGTH = 200_000
 
@@ -129,7 +131,7 @@ class TextSink {
     let from = start
     while (from < end && !this.full) {
       const to = windowEnd(source, from, end)
-      this.words(decodeEntities(source.slice(from, to)))
+      this.words(stripNul(decodeEntities(source.slice(from, to))))
       from = to
     }
   }
@@ -249,7 +251,7 @@ function scanHtml(html: string, handlers: ScanHandlers): void {
 }
 
 function titleFromFilename(filename: string): string {
-  const name = collapseWhitespace(filename)
+  const name = collapseWhitespace(stripNul(filename))
   const withoutExtension = name.replace(/\.[^.]*$/, "").trim()
   return withoutExtension || name || "Untitled report"
 }

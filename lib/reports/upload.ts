@@ -1,3 +1,4 @@
+import { stripNul } from "./decode"
 import { capText, REPORT_TITLE_MAX_LENGTH } from "./html"
 
 export const REPORT_MAX_BYTES = 20 * 1024 * 1024
@@ -74,7 +75,7 @@ export function reportUploadOutcome(results: ReportUploadResult[]): { success: b
 
 export function reportTitleInput(value: unknown): string | null {
   if (typeof value !== "string") return null
-  const title = capText(value.trim().replace(/\s+/g, " "), REPORT_TITLE_MAX_LENGTH).trim()
+  const title = capText(stripNul(value).trim().replace(/\s+/g, " "), REPORT_TITLE_MAX_LENGTH).trim()
   return title || null
 }
 

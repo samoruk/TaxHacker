@@ -11,6 +11,7 @@ import {
 } from "@/lib/files"
 import { removeOwnFile, writeFileExclusive } from "@/lib/files/exclusive-write"
 import { sha256Hex } from "@/lib/files/hash"
+import { decodeReportBytes, stripNul } from "@/lib/reports/decode"
 import { extractSearchText, extractTitle } from "@/lib/reports/html"
 import { resolveReportPath } from "@/lib/reports/paths"
 import {
@@ -154,12 +155,12 @@ async function storeNewReport(
     return { name, status: "rejected", reason: leftoverError(STORE_FAILED, removed) }
   }
 
-  const html = bytes.toString("utf8")
+  const html = decodeReportBytes(bytes)
   try {
     await createReport(user.id, {
       id,
       title: extractTitle(html, name),
-      filename: name,
+      filename: stripNul(name),
       path: reportPath,
       size: bytes.length,
       contentHash: hash,
@@ -293,8 +294,8 @@ export async function replaceReportAction(formData: FormData): Promise<ActionSta
         path: newPath,
         size: bytes.length,
         contentHash: hash,
-        searchText: extractSearchText(bytes.toString("utf8")),
-        filename: file.name,
+        searchText: extractSearchText(decodeReportBytes(bytes)),
+        filename: stripNul(file.name),
       })
       outcome = updated ? "replaced" : "stale"
     } catch (error) {

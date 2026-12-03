@@ -1,3 +1,5 @@
+import { stripNul } from "./decode"
+
 export const REPORT_TAG_MAX_LENGTH = 40
 export const REPORT_TAGS_MAX = 20
 
@@ -8,7 +10,7 @@ export function normalizeTags(input: string[] | string): string[] {
   const parts = (Array.isArray(input) ? input : [input]).flatMap((value) => String(value ?? "").split(","))
   const tags: string[] = []
   for (const part of parts) {
-    const tag = part.trim().toLowerCase().replace(/\s+/g, " ").slice(0, REPORT_TAG_MAX_LENGTH).trim()
+    const tag = stripNul(part).trim().toLowerCase().replace(/\s+/g, " ").slice(0, REPORT_TAG_MAX_LENGTH).trim()
     if (!tag || tags.includes(tag)) continue
     tags.push(tag)
     if (tags.length === REPORT_TAGS_MAX) break

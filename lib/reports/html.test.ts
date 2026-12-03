@@ -241,3 +241,16 @@ describe("pathological input", () => {
     expect(ms).toBeLessThan(2000)
   })
 })
+
+describe("NUL in report text", () => {
+  it("drops U+0000 from the title, the filename fallback and the search text", () => {
+    const html = Buffer.from("<title>Tax\u0000 plan</title><p>in\u0000come \u0000 2025</p>", "utf8").toString("utf8")
+    expect(extractTitle(html, "a.html")).toBe("Tax plan")
+    expect(extractTitle("<title>\u0000</title>", "pl\u0000an.html")).toBe("plan")
+    expect(extractSearchText(html)).toBe("Tax plan income 2025")
+  })
+
+  it("keeps a NUL character reference literal instead of decoding it", () => {
+    expect(extractSearchText("<p>a&#0;b&#x0;c</p>")).toBe("a&#0;b&#x0;c")
+  })
+})

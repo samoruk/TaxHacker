@@ -10,6 +10,7 @@ import { getUserReportsDirectory, getUserUploadsDirectory } from "@/lib/files"
 import { removeOwnFile, writeFileExclusive } from "@/lib/files/exclusive-write"
 import { sha256Hex } from "@/lib/files/hash"
 import { ItemRebuildResult, rebuildCounters } from "@/lib/items/rebuild"
+import { decodeReportBytes } from "@/lib/reports/decode"
 import { extractSearchText } from "@/lib/reports/html"
 import { resolveReportPath } from "@/lib/reports/paths"
 import { isDefiniteRejection } from "@/lib/reports/replace"
@@ -285,7 +286,7 @@ async function restoreReportFile(
   const claim = await claimRestoredReport(userId, report, {
     size: bytes.length,
     contentHash,
-    searchText: extractSearchText(bytes.toString("utf8")),
+    searchText: extractSearchText(decodeReportBytes(bytes)),
   })
   const outcome = restoreClaimOutcome(claim, { path: report.path, contentHash })
   if (outcome === "not-restored") {
