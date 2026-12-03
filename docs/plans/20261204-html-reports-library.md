@@ -143,18 +143,18 @@
 - Create: `lib/reports/upload.ts`
 - Create: `lib/reports/upload.test.ts`
 
-- [ ] `html.ts`: `extractTitle(html, filename)` and `extractSearchText(html)` with entity decoding and cap
-- [ ] `tags.ts`: `normalizeTags(input: string[] | string)` and `countTags(reports)` sorted by count then name
-- [ ] `excerpt.ts`: `searchExcerpt(text, query)`
-- [ ] `upload.ts` (imported by the client upload zone too: no `path`, `fs` or `server-only`):
+- [x] `html.ts`: `extractTitle(html, filename)` and `extractSearchText(html)` with entity decoding and cap
+- [x] `tags.ts`: `normalizeTags(input: string[] | string)` and `countTags(reports)` sorted by count then name
+- [x] `excerpt.ts`: `searchExcerpt(text, query)`
+- [x] `upload.ts` (imported by the client upload zone too: no `path`, `fs` or `server-only`):
       `checkReportUpload({ name, size })` → ok or reason (extension, size, empty), `reportFilePath(id, stamp?)` as
       a template string, `isValidReportPath(p)` for the `^reports/<uuid>(\.\d+)?\.html$` whitelist; limits as
       constants
-- [ ] tests: titles (normal, missing, empty, entities, whitespace, fallback), search text (script/style/comment
+- [x] tests: titles (normal, missing, empty, entities, whitespace, fallback), search text (script/style/comment
       dropped, entities, whitespace, cap), tags (trim, case, dupes, empties, caps, counting), excerpt (start, middle,
       end, no match, case), upload checks (good, `.htm`, wrong ext, too large, empty), path whitelist (good, stamped,
       `..`, backslash, absolute, wrong extension)
-- [ ] run `npm test` and `npm run typecheck:test` - must pass before Task 2
+- [x] run `npm test` and `npm run typecheck:test` - must pass before Task 2
 
 ### Task 2: Report table, migration and data access
 
