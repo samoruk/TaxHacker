@@ -216,16 +216,17 @@
 - Create: `lib/reports/headers.ts`
 - Create: `lib/reports/headers.test.ts`
 - Modify: `middleware.ts`
+- ➕ Create: `app/(app)/reports/[reportId]/report-file.ts` (shared auth + ownership + guarded read for both routes)
 
-- [ ] `headers.ts`: `reportViewHeaders()` and `reportDownloadHeaders(filename)` (ASCII fallback + RFC 5987
+- [x] `headers.ts`: `reportViewHeaders()` and `reportDownloadHeaders(filename)` (ASCII fallback + RFC 5987
       `filename*`, quotes and control chars stripped)
-- [ ] routes: auth + ownership like the files download route, path checked with `isValidReportPath` and resolved
+- [x] routes: auth + ownership like the files download route, path checked with `isValidReportPath` and resolved
       under the reports directory with the `startsWith(dir + sep)` guard, 404 when the row or the file is missing
-- [ ] add `/reports/:path*` to the `middleware.ts` matcher
-- [ ] tests: view headers contain the sandbox CSP (with modals and downloads) without `allow-same-origin` and
+- [x] add `/reports/:path*` to the `middleware.ts` matcher
+- [x] tests: view headers contain the sandbox CSP (with modals and downloads) without `allow-same-origin` and
       nosniff; download headers for
       ASCII, Cyrillic, quotes and newline in the filename
-- [ ] run `npm test`, `npm run typecheck:test`, `npm run lint` - must pass before Task 5
+- [x] run `npm test`, `npm run typecheck:test`, `npm run lint` - must pass before Task 5
 
 ### Task 5: Reports list page with upload, search and tag chips
 
