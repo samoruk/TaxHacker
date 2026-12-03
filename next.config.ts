@@ -11,6 +11,7 @@ const nextConfig: NextConfig = {
     },
     // the middleware buffers every matched request body and cuts it at 10 MB by default, which broke 20 MB report
     // uploads and backup restores; it needs the server actions limit
+    // matches MAX_BACKUP_SIZE in the restore action; the multipart framing counts toward the cap
     middlewareClientMaxBodySize: "256mb",
   },
 }

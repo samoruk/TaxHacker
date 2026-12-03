@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   applyTagChanges,
+  applyTagChangesWithinLimit,
   countTags,
   normalizeTags,
   REPORT_TAG_MAX_LENGTH,
@@ -65,6 +66,25 @@ describe("applyTagChanges", () => {
   it("keeps the tag cap", () => {
     const full = Array.from({ length: REPORT_TAGS_MAX }, (_, index) => `t${index}`)
     expect(applyTagChanges(full, { add: ["extra"] })).toEqual(full)
+  })
+})
+
+describe("applyTagChangesWithinLimit", () => {
+  const full = Array.from({ length: REPORT_TAGS_MAX }, (_, index) => `t${index}`)
+
+  it("applies a change that fits", () => {
+    expect(applyTagChangesWithinLimit(["isa"], { add: [" Pension "] })).toEqual(["isa", "pension"])
+    expect(applyTagChangesWithinLimit(full, { remove: ["t0"] })).toEqual(full.slice(1))
+  })
+
+  it("refuses an add the cap would drop, including one rebased onto tags another tab filled up", () => {
+    expect(applyTagChangesWithinLimit(full, { add: ["extra"] })).toBeNull()
+    expect(applyTagChangesWithinLimit(full.slice(0, REPORT_TAGS_MAX - 1), { add: ["a", "b"] })).toBeNull()
+  })
+
+  it("accepts an add already on the report and an add made room for by a removal", () => {
+    expect(applyTagChangesWithinLimit(full, { add: ["T3"] })).toEqual(full)
+    expect(applyTagChangesWithinLimit(full, { add: ["extra"], remove: ["t0"] })).toEqual([...full.slice(1), "extra"])
   })
 })
 

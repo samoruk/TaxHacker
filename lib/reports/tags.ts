@@ -24,6 +24,12 @@ export function applyTagChanges(current: string[], { add = [], remove = [] }: Ta
   return normalizeTags([...current.filter((tag) => !removed.has(tag)), ...add])
 }
 
+// null when the cap would drop a tag the change adds, so the caller reports the limit instead of a save it did not make
+export function applyTagChangesWithinLimit(current: string[], changes: TagChanges): string[] | null {
+  const next = applyTagChanges(current, changes)
+  return normalizeTags(changes.add ?? []).every((tag) => next.includes(tag)) ? next : null
+}
+
 export function countTags(reports: { tags: string[] }[]): TagCount[] {
   const counts = new Map<string, number>()
   for (const report of reports) {

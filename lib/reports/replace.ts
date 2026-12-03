@@ -3,13 +3,13 @@ import { reportFilePath } from "./upload"
 const TAIL_DIGITS = 6
 
 // the database refused these statements before writing anything; transport errors, timeouts (P2024), transaction
-// API errors (P2028) and write conflicts (P2034) are left out on purpose and count as uncertain
+// API errors (P2028), write conflicts (P2034) and codes a result read or decode can raise (P2005, P2016, P2023) are
+// left out on purpose and count as uncertain
 const REJECTION_CODES = new Set([
   "P2000",
   "P2002",
   "P2003",
   "P2004",
-  "P2005",
   "P2006",
   "P2007",
   "P2008",
@@ -19,14 +19,12 @@ const REJECTION_CODES = new Set([
   "P2013",
   "P2014",
   "P2015",
-  "P2016",
   "P2017",
   "P2018",
   "P2019",
   "P2020",
   "P2021",
   "P2022",
-  "P2023",
   "P2025",
   "P2026",
   "P2029",

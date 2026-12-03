@@ -23,7 +23,7 @@ import {
   ReplaceOutcome,
   settleReplace,
 } from "@/lib/reports/replace"
-import { applyTagChanges } from "@/lib/reports/tags"
+import { applyTagChangesWithinLimit, REPORT_TAGS_MAX } from "@/lib/reports/tags"
 import {
   batchDuplicateResult,
   checkReportUpload,
@@ -348,8 +348,11 @@ export async function updateReportAction(formData: FormData): Promise<ActionStat
       if (!updated) return { success: false, error: "Report not found" }
     }
     if (changesTags) {
-      const result = await updateReportTags(reportId, user.id, (tags) => applyTagChanges(tags, { add, remove }))
+      const result = await updateReportTags(reportId, user.id, (tags) =>
+        applyTagChangesWithinLimit(tags, { add, remove })
+      )
       if (result.status === "missing") return { success: false, error: "Report not found" }
+      if (result.status === "refused") return { success: false, error: `Tag limit reached (${REPORT_TAGS_MAX} tags)` }
       if (result.status === "conflict") {
         return { success: false, error: "The tags changed meanwhile, reload the report and try again" }
       }

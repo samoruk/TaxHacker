@@ -361,11 +361,11 @@
       restore warns that the backup is partial
 
 ### Task 10: [Final] Deploy to the CachyOS box
-- [ ] ➕ (Codex review of f384d3e, agreed non-blocking) `next.config.ts`: one-line comment tying
+- [x] ➕ (Codex review of f384d3e, agreed non-blocking) `next.config.ts`: one-line comment tying
       `middlewareClientMaxBodySize` to `MAX_BACKUP_SIZE`, multipart framing counts toward the cap
-- [ ] ➕ (Codex review of ef83faa, MINOR) `lib/reports/replace.ts`: definite-rejection list only holds codes that
+- [x] ➕ (Codex review of ef83faa, MINOR) `lib/reports/replace.ts`: definite-rejection list only holds codes that
       prove the statement was refused (drop P2005, P2016, P2023); tests
-- [ ] ➕ (Codex review of 3d8f88a, MINOR) `models/reports.ts` / actions: a tag add that the 20-tag cap drops after
+- [x] ➕ (Codex review of 3d8f88a, MINOR) `models/reports.ts` / actions: a tag add that the 20-tag cap drops after
       rebase returns an explicit "tag limit reached" error instead of success; test the pure part
 - [ ] ➕ local in-app backup round trip again after e5b407a/a50f6a7 (save DB + uploads first, restore them after)
 - [ ] ➕ revmux review round on the branch; fix what survives verification

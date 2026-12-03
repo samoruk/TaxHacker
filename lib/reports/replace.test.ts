@@ -99,6 +99,12 @@ describe("isDefiniteRejection", () => {
       expect(isDefiniteRejection(code), String(code)).toBe(false)
     }
   })
+
+  it("leaves codes a result read or decode can raise uncertain", () => {
+    for (const code of ["P2005", "P2016", "P2023"]) {
+      expect(isDefiniteRejection(code), String(code)).toBe(false)
+    }
+  })
 })
 
 describe("failedWriteOutcome", () => {
