@@ -5,6 +5,7 @@ import {
   ArchivedFieldTypes,
   connectByCode,
   ModelRestoreResult,
+  parseArchivedRecords,
   preprocessRowData,
 } from "@/lib/backups/rows"
 import { archivedDate, itemsFromBackupRows, itemsToBackupRows } from "@/lib/items/backup-rows"
@@ -310,21 +311,10 @@ export async function modelFromJSON(
   accept?: (data: Record<string, any>) => boolean
 ): Promise<ModelRestoreResult> {
   const result: ModelRestoreResult = { inserted: 0, failed: 0, unreadable: false }
-  if (!jsonContent) return result
+  const records = parseArchivedRecords(backupSettings.filename, jsonContent)
+  if (!records) return { ...result, unreadable: true }
 
-  let records: unknown
-  try {
-    records = JSON.parse(jsonContent)
-  } catch (error) {
-    console.error(`Error parsing ${backupSettings.filename}:`, error)
-    return { ...result, unreadable: true }
-  }
-  if (!Array.isArray(records)) {
-    console.error(`${backupSettings.filename} does not hold a list of records`)
-    return { ...result, unreadable: true }
-  }
-
-  for (const rawRecord of records) {
+  for (const rawRecord of records as Record<string, any>[]) {
     try {
       const record = backupSettings.raw ? rawRecord : preprocessRowData(rawRecord, backupSettings.types)
       const data = await backupSettings.restore(userId, record)

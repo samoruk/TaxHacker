@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { reportEncoding } from "@/lib/reports/decode"
 import {
   REPORT_FILENAME_MAX_CHARS,
   REPORT_SANDBOX,
@@ -6,11 +7,11 @@ import {
   reportViewHeaders,
 } from "@/lib/reports/headers"
 
-const disposition = (filename: string) => reportDownloadHeaders(filename)["Content-Disposition"]
+const disposition = (filename: string) => reportDownloadHeaders(filename, "utf-8")["Content-Disposition"]
 
 describe("reportViewHeaders", () => {
   it("serves html under the sandbox CSP with every flag the viewer needs", () => {
-    const headers = reportViewHeaders()
+    const headers = reportViewHeaders("utf-8")
     const csp = headers["Content-Security-Policy"]
     expect(csp).toBe(`sandbox ${REPORT_SANDBOX}`)
     for (const flag of ["allow-scripts", "allow-popups", "allow-forms", "allow-modals", "allow-downloads"]) {
@@ -24,18 +25,33 @@ describe("reportViewHeaders", () => {
   })
 
   it("never grants the app's origin", () => {
-    expect(reportViewHeaders()["Content-Security-Policy"]).not.toContain("allow-same-origin")
+    expect(reportViewHeaders("utf-8")["Content-Security-Policy"]).not.toContain("allow-same-origin")
     expect(REPORT_SANDBOX).not.toContain("allow-same-origin")
     expect(REPORT_SANDBOX).not.toContain("allow-top-navigation")
+  })
+
+  it("declares the charset the report's BOM names", () => {
+    const utf16le = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("<p>a</p>", "utf16le")])
+    const utf16be = Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from("<p>a</p>", "utf16le").swap16()])
+    const utf8 = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("<p>a</p>")])
+    const type = (bytes: Buffer) => reportViewHeaders(reportEncoding(bytes))["Content-Type"]
+    expect(type(utf16le)).toBe("text/html; charset=utf-16le")
+    expect(type(utf16be)).toBe("text/html; charset=utf-16be")
+    expect(type(utf8)).toBe("text/html; charset=utf-8")
+    expect(type(Buffer.from("<p>a</p>"))).toBe("text/html; charset=utf-8")
   })
 })
 
 describe("reportDownloadHeaders", () => {
   it("keeps the isolation headers and adds an attachment disposition", () => {
-    const headers = reportDownloadHeaders("plan.html")
+    const headers = reportDownloadHeaders("plan.html", "utf-8")
     expect(headers["Content-Security-Policy"]).toBe(`sandbox ${REPORT_SANDBOX}`)
     expect(headers["X-Content-Type-Options"]).toBe("nosniff")
     expect(headers["Content-Disposition"].startsWith("attachment; ")).toBe(true)
+  })
+
+  it("declares the given charset", () => {
+    expect(reportDownloadHeaders("plan.html", "utf-16le")["Content-Type"]).toBe("text/html; charset=utf-16le")
   })
 
   it("passes a plain ASCII filename through both parameters", () => {

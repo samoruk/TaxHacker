@@ -4,6 +4,7 @@ import { FormError } from "@/components/forms/error"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { BACKUP_MAX_FILE_BYTES } from "@/lib/backups/metadata"
+import { restoreHeading } from "@/lib/backups/partial"
 import { rebuildCounters } from "@/lib/items/rebuild"
 import { Download, Loader2, RefreshCw } from "lucide-react"
 import Link from "next/link"
@@ -109,8 +110,10 @@ export default function BackupSettingsPage() {
       </Card>
 
       {restoreState?.success && (
-        <Card className="flex flex-col gap-2 p-5 bg-green-100 max-w-xl">
-          <h2 className="text-xl font-semibold">Backup restored successfully</h2>
+        <Card
+          className={`flex flex-col gap-2 p-5 max-w-xl ${restoreState.data?.partial ? "bg-amber-100" : "bg-green-100"}`}
+        >
+          <h2 className="text-xl font-semibold">{restoreHeading(restoreState.data?.partial ?? false)}</h2>
           <p className="text-sm text-muted-foreground">You can now continue using the app. Import stats:</p>
           <ul className="list-disc list-inside">
             {Object.entries(restoreState.data?.counters || {}).map(([key, value]) => (

@@ -3,8 +3,9 @@
 import { ActionState } from "@/lib/actions"
 import { getCurrentUser } from "@/lib/auth"
 import { prisma } from "@/lib/db"
-import { omittedFilesCounters } from "@/lib/backups/metadata"
-import { modelRestoreCounters } from "@/lib/backups/rows"
+import { omittedFileCount, omittedFilesCounters } from "@/lib/backups/metadata"
+import { isPartialRestore } from "@/lib/backups/partial"
+import { modelRestoreCounters, ModelRestoreResult } from "@/lib/backups/rows"
 import { locateRestoredFile, restoredFilePath, uploadEntryCandidates } from "@/lib/backups/upload-entries"
 import { readZipEntryBounded } from "@/lib/backups/zip-entry"
 import { getUserReportsDirectory, getUserUploadsDirectory } from "@/lib/files"
@@ -37,6 +38,7 @@ const MAX_BACKUP_SIZE = 256 * 1024 * 1024 // 256MB
 
 type BackupRestoreResult = {
   counters: Record<string, number>
+  partial: boolean
 }
 
 export async function restoreBackupAction(
@@ -110,6 +112,7 @@ export async function restoreBackupAction(
     }
 
     // Restore tables
+    const tableResults: ModelRestoreResult[] = []
     for (const backup of MODEL_BACKUP) {
       try {
         const jsonFile = zip.file(`data/${backup.filename}`)
@@ -118,11 +121,14 @@ export async function restoreBackupAction(
           const accept = backup.filename === "files.json" ? acceptFileRow : undefined
           const result = await modelFromJSON(user.id, backup, jsonContent, accept)
           console.log(`Restored ${result.inserted} records from ${backup.filename}, ${result.failed} failed`)
+          tableResults.push(result)
           Object.assign(counters, modelRestoreCounters(backup.filename, result))
         }
       } catch (error) {
         console.error(`Error restoring model from ${backup.filename}:`, error)
-        Object.assign(counters, modelRestoreCounters(backup.filename, { inserted: 0, failed: 0, unreadable: true }))
+        const result = { inserted: 0, failed: 0, unreadable: true }
+        tableResults.push(result)
+        Object.assign(counters, modelRestoreCounters(backup.filename, result))
       }
     }
 
@@ -176,8 +182,10 @@ export async function restoreBackupAction(
       }
     }
 
+    let reportCounts: ReportRestoreCounts
     try {
-      Object.assign(counters, reportRestoreCounters(await restoreReportFiles(user, zip)))
+      reportCounts = await restoreReportFiles(user, zip)
+      Object.assign(counters, reportRestoreCounters(reportCounts))
     } catch (error) {
       console.error("Error restoring report files:", error)
       return {
@@ -187,14 +195,23 @@ export async function restoreBackupAction(
     }
 
     // runs after the attachment bytes are on disk, so file hashes can be computed; old archives get their item rows here
+    let rebuildFailed = false
     try {
       Object.assign(counters, rebuildCounters(await rebuildItemData(user)))
     } catch (error) {
       console.error("Error rebuilding item data after restore:", error)
       counters["Item data rebuild failed, run it again from this page"] = 0
+      rebuildFailed = true
     }
 
-    return { success: true, data: { counters } }
+    const partial = isPartialRestore({
+      tables: tableResults,
+      omittedFiles: omittedFileCount(metadata),
+      rejectedFiles: rejectedFilesCount,
+      reports: reportCounts,
+      rebuildFailed,
+    })
+    return { success: true, data: { counters, partial } }
   } catch (error) {
     console.error("Error restoring from backup:", error)
     return {

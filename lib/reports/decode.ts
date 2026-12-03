@@ -10,7 +10,11 @@ export function stripNul(text: string): string {
 }
 
 // a BOM picks the encoding, as the browser does when it renders the stored bytes; anything else is read as UTF-8
-export function decodeReportBytes(bytes: Uint8Array): string {
+export function reportEncoding(bytes: Uint8Array): string {
   const match = BOM_ENCODINGS.find(({ bom }) => bom.every((byte, index) => bytes[index] === byte))
-  return new TextDecoder(match?.encoding ?? "utf-8").decode(bytes)
+  return match?.encoding ?? "utf-8"
+}
+
+export function decodeReportBytes(bytes: Uint8Array): string {
+  return new TextDecoder(reportEncoding(bytes)).decode(bytes)
 }

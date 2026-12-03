@@ -9,7 +9,15 @@ export const ARCHIVED_FIELD_TYPES = {
   projects: { createdAt: "date" },
   fields: { options: "json" },
   files: { metadata: "json", analysis: "json", createdAt: "date" },
-  transactions: { total: "int", convertedTotal: "int", files: "json", extra: "json", issuedAt: "date" },
+  // items is not a column but travels in the row; a JSON-encoded items string was always accepted, so it still is
+  transactions: {
+    total: "int",
+    convertedTotal: "int",
+    files: "json",
+    extra: "json",
+    items: "json",
+    issuedAt: "date",
+  },
 } satisfies Record<string, ArchivedFieldTypes>
 
 function isBlank(value: unknown): boolean {
@@ -56,6 +64,26 @@ export function connectByCode(userId: string, code: unknown) {
 }
 
 export type ModelRestoreResult = { inserted: number; failed: number; unreadable: boolean }
+
+// the exporter writes "[]" for an empty table, so a blank entry is a damaged one, not an empty table
+export function parseArchivedRecords(filename: string, content: string): unknown[] | null {
+  if (content.trim() === "") {
+    console.error(`${filename} is empty`)
+    return null
+  }
+  let records: unknown
+  try {
+    records = JSON.parse(content)
+  } catch (error) {
+    console.error(`Error parsing ${filename}:`, error)
+    return null
+  }
+  if (!Array.isArray(records)) {
+    console.error(`${filename} does not hold a list of records`)
+    return null
+  }
+  return records
+}
 
 export function modelRestoreCounters(filename: string, result: ModelRestoreResult): Record<string, number> {
   const counters: Record<string, number> = { [filename]: result.inserted }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { decodeReportBytes, stripNul } from "@/lib/reports/decode"
+import { decodeReportBytes, reportEncoding, stripNul } from "@/lib/reports/decode"
 import { extractSearchText, extractTitle } from "@/lib/reports/html"
 
 const HTML = "<html><head><title>Steuer Übersicht</title></head><body><p>Einkommen 2025</p></body></html>"
@@ -37,6 +37,17 @@ describe("decodeReportBytes", () => {
   it("decodes a truncated UTF-16 file without throwing", () => {
     const bytes = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("<p>ab</p>", "utf16le").subarray(0, -1)])
     expect(() => decodeReportBytes(bytes)).not.toThrow()
+  })
+})
+
+describe("reportEncoding", () => {
+  it("names the encoding of a UTF-16 or UTF-8 BOM and falls back to UTF-8", () => {
+    expect(reportEncoding(Buffer.from([0xff, 0xfe, 0x3c, 0x00]))).toBe("utf-16le")
+    expect(reportEncoding(Buffer.from([0xfe, 0xff, 0x00, 0x3c]))).toBe("utf-16be")
+    expect(reportEncoding(Buffer.from([0xef, 0xbb, 0xbf, 0x3c]))).toBe("utf-8")
+    expect(reportEncoding(Buffer.from("<p>"))).toBe("utf-8")
+    expect(reportEncoding(Buffer.from([0xff]))).toBe("utf-8")
+    expect(reportEncoding(Buffer.alloc(0))).toBe("utf-8")
   })
 })
 

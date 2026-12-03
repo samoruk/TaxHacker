@@ -7,5 +7,5 @@ export async function GET(request: Request, { params }: { params: Promise<{ repo
   const result = await loadReportFile(reportId)
   if (result instanceof NextResponse) return result
 
-  return new NextResponse(result.bytes, { headers: reportDownloadHeaders(result.report.filename) })
+  return new NextResponse(result.bytes, { headers: reportDownloadHeaders(result.report.filename, result.charset) })
 }

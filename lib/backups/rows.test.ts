@@ -1,5 +1,12 @@
-import { describe, expect, it } from "vitest"
-import { ARCHIVED_FIELD_TYPES, connectByCode, modelRestoreCounters, preprocessRowData } from "@/lib/backups/rows"
+import { describe, expect, it, vi } from "vitest"
+import {
+  ARCHIVED_FIELD_TYPES,
+  connectByCode,
+  modelRestoreCounters,
+  parseArchivedRecords,
+  preprocessRowData,
+} from "@/lib/backups/rows"
+import { itemsFromBackupRows } from "@/lib/items/backup-rows"
 
 // the archive path: JSON on export, then JSON.parse on restore
 function archived(row: Record<string, unknown>): Record<string, unknown> {
@@ -69,6 +76,17 @@ describe("preprocessRowData", () => {
     expect(preprocessRowData({ options: "[broken" }, ARCHIVED_FIELD_TYPES.fields)).toEqual({ options: "[broken" })
   })
 
+  it("parses a transaction's items archived as a JSON-encoded string", () => {
+    const items = [{ name: "BREAD", quantity: 1, total: 250 }]
+    const row = preprocessRowData({ items: JSON.stringify(items) }, ARCHIVED_FIELD_TYPES.transactions)
+    expect(row.items).toEqual(items)
+    expect(itemsFromBackupRows(row.items)).toEqual([
+      expect.objectContaining({ name: "BREAD", quantity: 1, total: 250 }),
+    ])
+    expect(preprocessRowData(archived({ items }), ARCHIVED_FIELD_TYPES.transactions).items).toEqual(items)
+    expect(preprocessRowData({ items: "" }, ARCHIVED_FIELD_TYPES.transactions).items).toBeNull()
+  })
+
   it("keeps booleans and nested items untouched", () => {
     const items = [{ name: "0042", quantity: 2 }]
     expect(preprocessRowData({ isReviewed: false, items }, ARCHIVED_FIELD_TYPES.files)).toEqual({
@@ -91,6 +109,22 @@ describe("connectByCode", () => {
     expect(connectByCode("u1", null)).toBeUndefined()
     expect(connectByCode("u1", undefined)).toBeUndefined()
     expect(connectByCode("u1", "")).toBeUndefined()
+  })
+})
+
+describe("parseArchivedRecords", () => {
+  it("reads an exported empty table as no records", () => {
+    expect(parseArchivedRecords("projects.json", "[]")).toEqual([])
+    expect(parseArchivedRecords("projects.json", '[{"code":"p"}]')).toEqual([{ code: "p" }])
+  })
+
+  it("treats a blank, broken or non-list entry as unreadable", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    expect(parseArchivedRecords("projects.json", "")).toBeNull()
+    expect(parseArchivedRecords("projects.json", " \n")).toBeNull()
+    expect(parseArchivedRecords("projects.json", "[broken")).toBeNull()
+    expect(parseArchivedRecords("projects.json", '{"code":"p"}')).toBeNull()
+    vi.restoreAllMocks()
   })
 })
 

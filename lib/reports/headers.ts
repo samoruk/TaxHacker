@@ -6,9 +6,9 @@ export const REPORT_FILENAME_MAX_CHARS = 100
 const FALLBACK_FILENAME = "report.html"
 const EXTENSION_MAX_CHARS = 10
 
-function baseHeaders(): Record<string, string> {
+function baseHeaders(charset: string): Record<string, string> {
   return {
-    "Content-Type": "text/html; charset=utf-8",
+    "Content-Type": `text/html; charset=${charset}`,
     "Content-Security-Policy": `sandbox ${REPORT_SANDBOX}`,
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
@@ -16,8 +16,9 @@ function baseHeaders(): Record<string, string> {
   }
 }
 
-export function reportViewHeaders(): Record<string, string> {
-  return baseHeaders()
+// the stored bytes are served unchanged, so the charset is the one their BOM names (see reportEncoding)
+export function reportViewHeaders(charset: string): Record<string, string> {
+  return baseHeaders(charset)
 }
 
 function cleanFilename(filename: string): string {
@@ -66,6 +67,6 @@ export function contentDisposition(
   return `${type}; filename="${asciiFilename(name, fallback)}"; filename*=UTF-8''${encodeRfc5987(name)}`
 }
 
-export function reportDownloadHeaders(filename: string): Record<string, string> {
-  return { ...baseHeaders(), "Content-Disposition": contentDisposition("attachment", filename) }
+export function reportDownloadHeaders(filename: string, charset: string): Record<string, string> {
+  return { ...baseHeaders(charset), "Content-Disposition": contentDisposition("attachment", filename) }
 }
