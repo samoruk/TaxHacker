@@ -246,6 +246,11 @@
       size and excerpt; empty state "No reports yet — drop .html files here."
 - [ ] sidebar and mobile menu entry "Reports" below Items with a `ScrollText` icon (`FileText` is Transactions')
 - [ ] tests: no new pure logic expected; any formatting helper added (e.g. size) goes to `lib/reports/` with a test
+- [ ] ➕ (Codex review of b1a2afd, MINOR, confirmed: `contains: "%"` sends `ILIKE '%%%'` and matches all)
+      `lib/reports/query.ts`: escape `\`, `%`, `_` in the title/searchText `contains` operands; keep the unescaped
+      normalized query for tag equality and excerpts; tests for `%`, `_`, `\`
+- [ ] ➕ (Codex review of b1a2afd, MINOR) `lib/reports/query.ts`: strip NUL from `q` and `tag` before building
+      filters, so Postgres never rejects the parameter; test
 - [ ] run `npm test`, `npm run typecheck:test`, `npm run lint`, `npm run build` - must pass before Task 6
 
 ### Task 6: Report view page
