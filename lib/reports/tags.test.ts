@@ -86,6 +86,16 @@ describe("applyTagChangesWithinLimit", () => {
     expect(applyTagChangesWithinLimit(full.slice(0, REPORT_TAGS_MAX - 1), { add: ["a", "b"] })).toBeNull()
   })
 
+  it("refuses more distinct additions than the cap, even to an empty report", () => {
+    const additions = Array.from({ length: REPORT_TAGS_MAX + 1 }, (_, index) => `a${index}`)
+    expect(applyTagChangesWithinLimit([], { add: additions })).toBeNull()
+    expect(applyTagChangesWithinLimit([], { add: [additions.join(",")] })).toBeNull()
+    expect(applyTagChangesWithinLimit([], { add: additions.slice(0, REPORT_TAGS_MAX) })).toHaveLength(REPORT_TAGS_MAX)
+    expect(applyTagChangesWithinLimit([], { add: [...additions.slice(0, REPORT_TAGS_MAX), "A0", " a1 "] })).toEqual(
+      additions.slice(0, REPORT_TAGS_MAX)
+    )
+  })
+
   it("accepts an add already on the report and an add made room for by a removal", () => {
     expect(applyTagChangesWithinLimit(full, { add: ["T3"] })).toEqual(full)
     expect(applyTagChangesWithinLimit(full, { add: ["extra"], remove: ["t0"] })).toEqual([...full.slice(1), "extra"])

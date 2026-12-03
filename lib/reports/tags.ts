@@ -6,14 +6,14 @@ export const REPORT_TAGS_MAX = 20
 export type TagCount = { tag: string; count: number }
 
 // a comma separates tags both in a typed string and inside array items, so "a, b" in one field is two tags
-export function normalizeTags(input: string[] | string): string[] {
+export function normalizeTags(input: string[] | string, max = REPORT_TAGS_MAX): string[] {
   const parts = (Array.isArray(input) ? input : [input]).flatMap((value) => String(value ?? "").split(","))
   const tags: string[] = []
   for (const part of parts) {
     const tag = stripNul(part).trim().toLowerCase().replace(/\s+/g, " ").slice(0, REPORT_TAG_MAX_LENGTH).trim()
     if (!tag || tags.includes(tag)) continue
     tags.push(tag)
-    if (tags.length === REPORT_TAGS_MAX) break
+    if (tags.length === max) break
   }
   return tags
 }
@@ -29,7 +29,9 @@ export function applyTagChanges(current: string[], { add = [], remove = [] }: Ta
 // null when the cap would drop a tag the change adds, so the caller reports the limit instead of a save it did not make
 export function applyTagChangesWithinLimit(current: string[], changes: TagChanges): string[] | null {
   const next = applyTagChanges(current, changes)
-  return normalizeTags(changes.add ?? []).every((tag) => next.includes(tag)) ? next : null
+  // one past the cap is enough: a next list never holds more than the cap, so that addition alone refuses the change
+  const added = normalizeTags(changes.add ?? [], REPORT_TAGS_MAX + 1)
+  return added.every((tag) => next.includes(tag)) ? next : null
 }
 
 export function countTags(reports: { tags: string[] }[]): TagCount[] {
