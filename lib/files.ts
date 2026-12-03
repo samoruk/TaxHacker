@@ -7,6 +7,7 @@ export const FILE_UPLOAD_PATH = path.resolve(process.env.UPLOAD_PATH || "./uploa
 export const FILE_UNSORTED_DIRECTORY_NAME = "unsorted"
 export const FILE_PREVIEWS_DIRECTORY_NAME = "previews"
 export const FILE_IMPORT_CSV_DIRECTORY_NAME = "csv"
+export const FILE_REPORTS_DIRECTORY_NAME = "reports"
 
 export async function getUserUploadsDirectory(user: User) {
   return path.join(FILE_UPLOAD_PATH, user.email)
@@ -14,6 +15,10 @@ export async function getUserUploadsDirectory(user: User) {
 
 export async function getUserPreviewsDirectory(user: User) {
   return path.join(FILE_UPLOAD_PATH, user.email, FILE_PREVIEWS_DIRECTORY_NAME)
+}
+
+export async function getUserReportsDirectory(user: User) {
+  return path.join(FILE_UPLOAD_PATH, user.email, FILE_REPORTS_DIRECTORY_NAME)
 }
 
 export async function unsortedFilePath(fileUuid: string, filename: string): Promise<string> {

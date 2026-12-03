@@ -1,0 +1,75 @@
+import "server-only"
+
+import { prisma } from "@/lib/db"
+import { isReportId, ReportFilters, reportListQuery } from "@/lib/reports/query"
+import { countTags, TagCount } from "@/lib/reports/tags"
+import { Prisma, Report } from "@prisma/client"
+import { cache } from "react"
+
+export type ReportRow = Omit<Report, "searchText">
+export type ReportListRow = ReportRow & { searchText?: string }
+export type ReportHashOwner = Pick<Report, "id" | "title">
+
+export type ReportCreateData = Pick<Report, "id" | "title" | "filename" | "path" | "size" | "contentHash"> & {
+  tags?: string[]
+  searchText?: string
+}
+
+export type ReportUpdateData = Partial<
+  Pick<Report, "title" | "filename" | "path" | "size" | "contentHash" | "tags" | "searchText">
+>
+
+const NEWEST_FIRST: Prisma.ReportOrderByWithRelationInput[] = [{ createdAt: "desc" }, { id: "desc" }]
+
+function isNotFound(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025"
+}
+
+// search text can reach 200 000 chars per report, so it is only loaded when a search needs an excerpt
+export const getReports = cache(async (userId: string, filters: ReportFilters = {}): Promise<ReportListRow[]> => {
+  const { where, withSearchText } = reportListQuery(userId, filters)
+  if (withSearchText) return await prisma.report.findMany({ where, orderBy: NEWEST_FIRST })
+  return await prisma.report.findMany({ where, omit: { searchText: true }, orderBy: NEWEST_FIRST })
+})
+
+export const getReportById = cache(async (id: string, userId: string): Promise<ReportRow | null> => {
+  if (!isReportId(id)) return null
+  return await prisma.report.findFirst({ where: { id, userId }, omit: { searchText: true } })
+})
+
+export const getReportByHash = async (userId: string, contentHash: string): Promise<ReportHashOwner | null> => {
+  return await prisma.report.findUnique({
+    where: { userId_contentHash: { userId, contentHash } },
+    select: { id: true, title: true },
+  })
+}
+
+export const getReportTags = cache(async (userId: string): Promise<TagCount[]> => {
+  const reports = await prisma.report.findMany({ where: { userId }, select: { tags: true } })
+  return countTags(reports)
+})
+
+export const createReport = async (userId: string, data: ReportCreateData): Promise<ReportRow> => {
+  return await prisma.report.create({ data: { ...data, userId }, omit: { searchText: true } })
+}
+
+export const updateReport = async (id: string, userId: string, data: ReportUpdateData): Promise<ReportRow | null> => {
+  if (!isReportId(id)) return null
+  try {
+    return await prisma.report.update({ where: { id, userId }, data, omit: { searchText: true } })
+  } catch (error) {
+    if (isNotFound(error)) return null
+    throw error
+  }
+}
+
+// returns the deleted row's path so the caller removes the file only after the row is gone
+export const deleteReport = async (id: string, userId: string): Promise<Pick<Report, "id" | "path"> | null> => {
+  if (!isReportId(id)) return null
+  try {
+    return await prisma.report.delete({ where: { id, userId }, select: { id: true, path: true } })
+  } catch (error) {
+    if (isNotFound(error)) return null
+    throw error
+  }
+}

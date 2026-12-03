@@ -163,16 +163,18 @@
 - Create: `prisma/migrations/<timestamp>_reports/migration.sql`
 - Create: `models/reports.ts`
 - Modify: `lib/files.ts`
+- ➕ Create: `lib/reports/query.ts`
+- ➕ Create: `lib/reports/query.test.ts`
 
-- [ ] start the laptop's local Postgres (its containers are stopped since the move to the box)
-- [ ] add `Report` model and `reports Report[]` on `User`; `npx prisma migrate dev --name reports`, review the SQL,
+- [x] start the laptop's local Postgres (its containers are stopped since the move to the box)
+- [x] add `Report` model and `reports Report[]` on `User`; `npx prisma migrate dev --name reports`, review the SQL,
       then `npx prisma generate` so the client types exist before the typecheck
-- [ ] `lib/files.ts`: `getUserReportsDirectory(user)` beside the existing directory helpers
-- [ ] `models/reports.ts`: `getReports(userId, { q, tag })` newest first, `getReportById(id, userId)`,
+- [x] `lib/files.ts`: `getUserReportsDirectory(user)` beside the existing directory helpers
+- [x] `models/reports.ts`: `getReports(userId, { q, tag })` newest first, `getReportById(id, userId)`,
       `getReportByHash(userId, hash)`, `getReportTags(userId)`, `createReport`, `updateReport`, `deleteReport`
-- [ ] tests: none for the DB layer (project rule); any query-shaping logic that grows beyond a Prisma call moves
+- [x] tests: none for the DB layer (project rule); any query-shaping logic that grows beyond a Prisma call moves
       to `lib/reports/` with a test
-- [ ] run `npm test`, `npm run typecheck:test`, `npm run lint` - must pass before Task 3
+- [x] run `npm test`, `npm run typecheck:test`, `npm run lint` - must pass before Task 3
 
 ### Task 3: Server actions (upload, replace, edit, delete)
 
