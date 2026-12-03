@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@/lib/auth"
+import { backupMetadata, OmittedFile } from "@/lib/backups/metadata"
 import { uploadEntryName } from "@/lib/backups/upload-entries"
 import { fileExists, getUserUploadsDirectory } from "@/lib/files"
 import { MODEL_BACKUP, modelToJSON } from "@/models/backups"
@@ -22,20 +23,6 @@ export async function GET() {
       return new NextResponse("Internal Server Error", { status: 500 })
     }
 
-    // Add metadata with version information
-    rootFolder.file(
-      "metadata.json",
-      JSON.stringify(
-        {
-          version: BACKUP_VERSION,
-          timestamp: new Date().toISOString(),
-          models: MODEL_BACKUP.map((m) => m.filename),
-        },
-        null,
-        2
-      )
-    )
-
     // Backup models
     for (const backup of MODEL_BACKUP) {
       try {
@@ -52,6 +39,7 @@ export async function GET() {
       return new NextResponse("Internal Server Error", { status: 500 })
     }
 
+    const omittedFiles: OmittedFile[] = []
     const uploadedFiles = await getAllFilePaths(userUploadsDirectory)
     for (const file of uploadedFiles) {
       try {
@@ -63,6 +51,7 @@ export async function GET() {
               MAX_FILE_SIZE / 1024 / 1024
             }MB limit)`
           )
+          omittedFiles.push({ path: uploadEntryName(userUploadsDirectory, file), size: stats.size })
           continue
         }
 
@@ -72,6 +61,20 @@ export async function GET() {
         console.error(`Error reading file ${file}:`, error)
       }
     }
+
+    // written after the files, so it can list the ones too large to include
+    rootFolder.file(
+      "metadata.json",
+      JSON.stringify(
+        backupMetadata(
+          BACKUP_VERSION,
+          MODEL_BACKUP.map((m) => m.filename),
+          omittedFiles
+        ),
+        null,
+        2
+      )
+    )
 
     const archive = await zip.generateAsync({ type: "blob" })
 

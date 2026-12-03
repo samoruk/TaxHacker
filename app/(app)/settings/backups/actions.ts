@@ -3,15 +3,25 @@
 import { ActionState } from "@/lib/actions"
 import { getCurrentUser } from "@/lib/auth"
 import { prisma } from "@/lib/db"
+import { omittedFilesCounters } from "@/lib/backups/metadata"
 import { restoredFilePath, uploadEntryCandidates } from "@/lib/backups/upload-entries"
 import { getUserReportsDirectory, getUserUploadsDirectory } from "@/lib/files"
 import { sha256Hex } from "@/lib/files/hash"
+import { locateStoredFile } from "@/lib/files/stored-path"
 import { ItemRebuildResult, rebuildCounters } from "@/lib/items/rebuild"
 import { extractSearchText } from "@/lib/reports/html"
 import { resolveReportPath } from "@/lib/reports/paths"
+import { isDefiniteRejection } from "@/lib/reports/replace"
+import {
+  ReportRestoreCounts,
+  reportRestoreCounters,
+  RestoreClaim,
+  restoreClaimOutcome,
+  RestoreOutcome,
+} from "@/lib/reports/restore"
 import { MODEL_BACKUP, modelFromJSON } from "@/models/backups"
 import { rebuildItemData } from "@/models/transaction-items"
-import { User } from "@prisma/client"
+import { Prisma, User } from "@prisma/client"
 import fs from "fs/promises"
 import JSZip from "jszip"
 import { revalidatePath } from "next/cache"
@@ -53,20 +63,22 @@ export async function restoreBackupAction(
 
   // Check metadata and start restoring
   try {
+    let metadata: unknown = null
     const metadataFile = zip.file("data/metadata.json")
     if (metadataFile) {
       const metadataContent = await metadataFile.async("string")
       try {
-        const metadata = JSON.parse(metadataContent)
-        if (!metadata.version || !SUPPORTED_BACKUP_VERSIONS.includes(metadata.version)) {
+        const parsed = JSON.parse(metadataContent)
+        if (!parsed.version || !SUPPORTED_BACKUP_VERSIONS.includes(parsed.version)) {
           return {
             success: false,
             error: `Incompatible backup version: ${
-              metadata.version || "unknown"
+              parsed.version || "unknown"
             }. Supported versions: ${SUPPORTED_BACKUP_VERSIONS.join(", ")}`,
           }
         }
-        console.log(`Restoring backup version ${metadata.version} created at ${metadata.timestamp}`)
+        metadata = parsed
+        console.log(`Restoring backup version ${parsed.version} created at ${parsed.timestamp}`)
       } catch (error) {
         console.warn("Could not parse backup metadata:", error)
       }
@@ -80,7 +92,7 @@ export async function restoreBackupAction(
       await fs.rm(userUploadsDirectory, { recursive: true, force: true })
     }
 
-    const counters: Record<string, number> = {}
+    const counters: Record<string, number> = { ...omittedFilesCounters(metadata) }
 
     // Restore tables
     for (const backup of MODEL_BACKUP) {
@@ -100,6 +112,7 @@ export async function restoreBackupAction(
     // Restore files
     try {
       let restoredFilesCount = 0
+      let rejectedFilesCount = 0
       const files = await prisma.file.findMany({
         where: {
           userId: user.id,
@@ -110,6 +123,17 @@ export async function restoreBackupAction(
 
       for (const file of files) {
         const filePathWithoutPrefix = restoredFilePath(file.path)
+        const location = locateStoredFile(userUploadsDirectory, filePathWithoutPrefix)
+        if (!location.ok) {
+          // a row left in place could later read or delete what it points at, e.g. a report file
+          console.error(`Rejected file ${file.path} from backup (${location.reason} path)`)
+          rejectedFilesCount++
+          await prisma.file.delete({ where: { id: file.id } }).catch((error) => {
+            console.error(`Error removing rejected file row ${file.id}:`, error)
+          })
+          continue
+        }
+
         const zipFile = findUploadEntry(zip, filePathWithoutPrefix)
         if (!zipFile) {
           console.log(`File ${file.path} not found in backup`)
@@ -117,11 +141,7 @@ export async function restoreBackupAction(
         }
 
         const fileContents = await zipFile.async("nodebuffer")
-        const fullFilePath = path.join(userUploadsDirectory, filePathWithoutPrefix)
-        if (!fullFilePath.startsWith(path.normalize(userUploadsDirectory))) {
-          console.error(`Attempted path traversal detected for file ${file.path}`)
-          continue
-        }
+        const fullFilePath = location.fullPath
 
         try {
           await fs.mkdir(path.dirname(fullFilePath), { recursive: true })
@@ -140,6 +160,8 @@ export async function restoreBackupAction(
         })
       }
       counters["Uploaded attachments"] = restoredFilesCount
+      if (rejectedFilesCount > 0)
+        counters["Attachments rejected (path outside the attachments area)"] = rejectedFilesCount
     } catch (error) {
       console.error("Error restoring uploaded files:", error)
       return {
@@ -149,7 +171,7 @@ export async function restoreBackupAction(
     }
 
     try {
-      counters["Restored reports"] = await restoreReportFiles(user, zip)
+      Object.assign(counters, reportRestoreCounters(await restoreReportFiles(user, zip)))
     } catch (error) {
       console.error("Error restoring report files:", error)
       return {
@@ -200,42 +222,118 @@ function findUploadEntry(zip: JSZip, relativePath: string): JSZip.JSZipObject | 
 }
 
 // a report whose file is not in the archive keeps its row and shows the "file missing" state
-async function restoreReportFiles(user: User, zip: JSZip): Promise<number> {
+async function restoreReportFiles(user: User, zip: JSZip): Promise<ReportRestoreCounts> {
   const reports = await prisma.report.findMany({
     where: { userId: user.id },
     select: { id: true, path: true, updatedAt: true },
   })
   const reportsDirectory = await getUserReportsDirectory(user)
 
-  let restored = 0
+  const counts: ReportRestoreCounts = { restored: 0, notRestored: 0, missing: 0 }
   for (const report of reports) {
     const fullPath = resolveReportPath(reportsDirectory, report.path)
     const zipFile = fullPath ? findUploadEntry(zip, report.path) : null
     if (!fullPath || !zipFile) {
       console.log(`Report file ${report.path} not found in backup`)
+      counts.missing++
       continue
     }
+    const outcome = await restoreReportFile(user.id, report, fullPath, zipFile)
+    if (outcome === "restored") counts.restored++
+    else counts.notRestored++
+  }
+  return counts
+}
 
+type RestoringReport = { id: string; path: string; updatedAt: Date }
+
+async function restoreReportFile(
+  userId: string,
+  report: RestoringReport,
+  fullPath: string,
+  zipFile: JSZip.JSZipObject
+): Promise<RestoreOutcome> {
+  let bytes: Buffer
+  try {
+    bytes = await zipFile.async("nodebuffer")
+  } catch (error) {
+    console.error(`Error reading report file ${report.path} from backup:`, error)
+    return "not-restored"
+  }
+
+  const contentHash = sha256Hex(bytes)
+  if (!(await createRestoredFile(fullPath, bytes))) return "not-restored"
+
+  const claim = await claimRestoredReport(userId, report, {
+    size: bytes.length,
+    contentHash,
+    searchText: extractSearchText(bytes.toString("utf8")),
+  })
+  const outcome = restoreClaimOutcome(claim, { path: report.path, contentHash })
+  if (outcome === "not-restored") {
+    console.warn(`Report ${report.id} not restored, its content is already restored for another report or it changed`)
+    await removeRestoredFile(fullPath)
+  }
+  return outcome
+}
+
+// "wx" never takes over a file this restore did not write, so removing it on failure is always safe
+async function createRestoredFile(fullPath: string, bytes: Buffer): Promise<boolean> {
+  let handle: fs.FileHandle
+  try {
+    await fs.mkdir(path.dirname(fullPath), { recursive: true })
+    handle = await fs.open(fullPath, "wx")
+  } catch (error) {
+    console.error(`Error creating report file ${fullPath}:`, error)
+    return false
+  }
+  try {
+    await handle.writeFile(bytes)
+    await handle.close()
+    return true
+  } catch (error) {
+    console.error(`Error writing report file ${fullPath}:`, error)
+    await handle.close().catch(() => undefined)
+    await removeRestoredFile(fullPath)
+    return false
+  }
+}
+
+async function removeRestoredFile(fullPath: string): Promise<void> {
+  try {
+    await fs.unlink(fullPath)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.error(`Error removing ${fullPath}:`, error)
+  }
+}
+
+async function claimRestoredReport(
+  userId: string,
+  report: RestoringReport,
+  data: { size: number; contentHash: string; searchText: string }
+): Promise<RestoreClaim> {
+  try {
+    const { count } = await prisma.report.updateMany({
+      where: { id: report.id, userId, path: report.path },
+      // the rebuild of derived fields is not an edit, so the archived change time survives
+      data: { ...data, updatedAt: report.updatedAt },
+    })
+    return { kind: "updated", count }
+  } catch (error) {
+    console.error(`Error claiming restored report ${report.id}:`, error)
+    const code = error instanceof Prisma.PrismaClientKnownRequestError ? error.code : null
+    if (isDefiniteRejection(code)) return { kind: "failed", code, row: undefined }
     try {
-      const bytes = await zipFile.async("nodebuffer")
-      await fs.mkdir(path.dirname(fullPath), { recursive: true })
-      await fs.writeFile(fullPath, bytes)
-      await prisma.report.update({
-        where: { id: report.id },
-        data: {
-          size: bytes.length,
-          contentHash: sha256Hex(bytes),
-          searchText: extractSearchText(bytes.toString("utf8")),
-          // the rebuild of derived fields is not an edit, so the archived change time survives
-          updatedAt: report.updatedAt,
-        },
+      const row = await prisma.report.findFirst({
+        where: { id: report.id, userId },
+        select: { path: true, contentHash: true },
       })
-      restored++
-    } catch (error) {
-      console.error(`Error restoring report file ${report.path}:`, error)
+      return { kind: "failed", code, row }
+    } catch (readError) {
+      console.error(`Error checking restored report ${report.id}:`, readError)
+      return { kind: "failed", code, row: undefined }
     }
   }
-  return restored
 }
 
 async function cleanupUserTables(userId: string) {

@@ -39,7 +39,7 @@ function boundFilename(name: string): string {
   )
 }
 
-function asciiFilename(filename: string): string {
+function asciiFilename(filename: string, fallback: string): string {
   const ascii = filename
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -49,7 +49,7 @@ function asciiFilename(filename: string): string {
     // some browsers percent-decode the plain filename parameter
     .replace(/%(?=[0-9a-fA-F]{2})/g, "_")
     .trim()
-  return boundFilename(ascii) || FALLBACK_FILENAME
+  return boundFilename(ascii) || fallback
 }
 
 // attr-char of RFC 5987 excludes ' ( ) * which encodeURIComponent leaves as they are
@@ -57,10 +57,15 @@ function encodeRfc5987(value: string): string {
   return encodeURIComponent(value).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
 }
 
+export function contentDisposition(
+  type: "inline" | "attachment",
+  filename: string,
+  fallback: string = FALLBACK_FILENAME
+): string {
+  const name = boundFilename(cleanFilename(String(filename ?? ""))) || fallback
+  return `${type}; filename="${asciiFilename(name, fallback)}"; filename*=UTF-8''${encodeRfc5987(name)}`
+}
+
 export function reportDownloadHeaders(filename: string): Record<string, string> {
-  const name = boundFilename(cleanFilename(String(filename ?? ""))) || FALLBACK_FILENAME
-  return {
-    ...baseHeaders(),
-    "Content-Disposition": `attachment; filename="${asciiFilename(name)}"; filename*=UTF-8''${encodeRfc5987(name)}`,
-  }
+  return { ...baseHeaders(), "Content-Disposition": contentDisposition("attachment", filename) }
 }

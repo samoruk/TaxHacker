@@ -1,12 +1,12 @@
 import "server-only"
 
 import { prisma } from "@/lib/db"
-import { fullPathForFile, getUserUploadsDirectory } from "@/lib/files"
+import { getUserUploadsDirectory } from "@/lib/files"
 import { ClaimableFile, claimRefusal, FILE_NOT_FOUND } from "@/lib/files/claim"
 import { holderPlace, KnownHolder } from "@/lib/files/hash-holder"
+import { locateStoredFile } from "@/lib/files/stored-path"
 import { Prisma, User } from "@prisma/client"
 import { unlink } from "fs/promises"
-import path from "path"
 import { cache } from "react"
 import { getTransactionById } from "./transactions"
 
@@ -155,14 +155,13 @@ export const deleteUnsortedFile = async (id: string, userId: string): Promise<De
 
 // bytes go only after the row is gone: a failed unlink leaves an orphan on disk, never a row without bytes
 export const unlinkStoredFile = async (user: User, file: { path: string }) => {
-  const userUploadsDirectory = path.resolve(await getUserUploadsDirectory(user))
-  const fullPath = path.resolve(await fullPathForFile(user, file))
-  if (!fullPath.startsWith(userUploadsDirectory + path.sep)) {
-    console.error(`Refusing to delete a file outside the uploads directory: ${file.path}`)
+  const location = locateStoredFile(await getUserUploadsDirectory(user), file.path)
+  if (!location.ok) {
+    console.error(`Refusing to delete a file outside the attachments area (${location.reason}): ${file.path}`)
     return
   }
   try {
-    await unlink(fullPath)
+    await unlink(location.fullPath)
   } catch (error) {
     console.error("Error deleting file:", error)
   }

@@ -1,6 +1,7 @@
 import { archivedDate } from "@/lib/items/backup-rows"
 import { extractTitle } from "./html"
 import { isReportId } from "./query"
+import { placeholderReportHash } from "./restore"
 import { normalizeTags } from "./tags"
 import { isValidReportPath, reportTitleInput } from "./upload"
 
@@ -30,7 +31,6 @@ export type RestoredReport = {
 }
 
 const FALLBACK_FILENAME = "report.html"
-const SHA256_HEX = /^[0-9a-f]{64}$/
 
 // searchText stays out of the archive: it is rebuilt from the restored file
 export function reportToBackupRow(row: StoredReport): StoredReport {
@@ -78,15 +78,14 @@ export function reportFromBackupRow(json: Record<string, unknown>): RestoredRepo
   const id = text(json.id)
   if (!isReportId(id)) return null
   const filename = text(json.filename)?.trim() || FALLBACK_FILENAME
-  const hash = text(json.contentHash)?.toLowerCase() ?? ""
   return {
     id,
     title: reportTitleInput(text(json.title)) ?? extractTitle("", filename),
     filename,
     path: ownPath(json.path, id),
     size: sizeFrom(json.size),
-    // the restore replaces it with the hash of the restored bytes; until then it must stay unique per user
-    contentHash: SHA256_HEX.test(hash) ? hash : `missing-${id}`,
+    // the archived hash is dropped: only the restore, from the bytes it actually wrote, sets the real one
+    contentHash: placeholderReportHash(id),
     tags: tagsFrom(json.tags),
     searchText: "",
     createdAt: archivedDate(json.createdAt),

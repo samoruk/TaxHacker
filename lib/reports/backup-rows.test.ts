@@ -44,7 +44,7 @@ describe("reportFromBackupRow", () => {
       filename: "tax-plan.html",
       path: `reports/${ID}.html`,
       size: 1234,
-      contentHash: HASH,
+      contentHash: `missing-${ID}`,
       tags: ["tax", "2025"],
       searchText: "",
       createdAt: new Date("2025-04-10T01:02:03.000Z"),
@@ -109,6 +109,11 @@ describe("reportFromBackupRow", () => {
     expect(restore({ id: "" })).toBeNull()
     expect(restore({ id: "not-a-uuid" })).toBeNull()
     expect(reportFromBackupRow({})).toBeNull()
+  })
+
+  it("never keeps an archived hash, even a well-formed one, before the bytes are verified", () => {
+    expect(restore({})?.contentHash).toBe(`missing-${ID}`)
+    expect(restore({ contentHash: "B".repeat(64) })?.contentHash).toBe(`missing-${ID}`)
   })
 
   it("repairs a missing or malformed size and hash", () => {

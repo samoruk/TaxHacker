@@ -1,5 +1,7 @@
 import { getCurrentUser } from "@/lib/auth"
-import { fileExists, fullPathForFile } from "@/lib/files"
+import { fileExists, getUserUploadsDirectory } from "@/lib/files"
+import { fileDownloadHeaders } from "@/lib/files/serve-headers"
+import { locateStoredFile } from "@/lib/files/stored-path"
 import { getFileById } from "@/models/files"
 import fs from "fs/promises"
 import { NextResponse } from "next/server"
@@ -20,8 +22,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ file
       return new NextResponse("File not found or does not belong to the user", { status: 404 })
     }
 
+    const location = locateStoredFile(await getUserUploadsDirectory(user), file.path)
+    if (!location.ok) {
+      return new NextResponse("File not found", { status: 404 })
+    }
+
     // Check if file exists
-    const fullFilePath = await fullPathForFile(user, file)
+    const fullFilePath = location.fullPath
     const isFileExists = await fileExists(fullFilePath)
     if (!isFileExists) {
       return new NextResponse(`File not found on disk: ${file.path}`, { status: 404 })
@@ -31,12 +38,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ file
     const fileBuffer = await fs.readFile(fullFilePath)
 
     // Return file with proper content type
-    return new NextResponse(fileBuffer, {
-      headers: {
-        "Content-Type": file.mimetype,
-        "Content-Disposition": `attachment; filename="${file.filename}"`,
-      },
-    })
+    return new NextResponse(fileBuffer, { headers: fileDownloadHeaders(file.mimetype, file.filename) })
   } catch (error) {
     console.error("Error serving file:", error)
     return new NextResponse("Internal Server Error", { status: 500 })
