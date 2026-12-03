@@ -3,7 +3,7 @@
 import { ActionState } from "@/lib/actions"
 import { getCurrentUser } from "@/lib/auth"
 import { prisma } from "@/lib/db"
-import { omittedFileCount, omittedFilesCounters } from "@/lib/backups/metadata"
+import { omittedFileCount, omittedFilesCounters, requiredBackupTables } from "@/lib/backups/metadata"
 import { isPartialRestore } from "@/lib/backups/partial"
 import { modelRestoreCounters, ModelRestoreResult } from "@/lib/backups/rows"
 import { locateRestoredFile, restoredFilePath, uploadEntryCandidates } from "@/lib/backups/upload-entries"
@@ -113,6 +113,11 @@ export async function restoreBackupAction(
 
     // Restore tables
     const tableResults: ModelRestoreResult[] = []
+    const requiredTables = requiredBackupTables(metadata)
+    const recordTable = (filename: string, result: ModelRestoreResult) => {
+      tableResults.push(result)
+      Object.assign(counters, modelRestoreCounters(filename, result))
+    }
     for (const backup of MODEL_BACKUP) {
       try {
         const jsonFile = zip.file(`data/${backup.filename}`)
@@ -121,14 +126,15 @@ export async function restoreBackupAction(
           const accept = backup.filename === "files.json" ? acceptFileRow : undefined
           const result = await modelFromJSON(user.id, backup, jsonContent, accept)
           console.log(`Restored ${result.inserted} records from ${backup.filename}, ${result.failed} failed`)
-          tableResults.push(result)
-          Object.assign(counters, modelRestoreCounters(backup.filename, result))
+          recordTable(backup.filename, result)
+        } else if (requiredTables.has(backup.filename)) {
+          // cleanup already emptied this table, so an entry the archive should hold is a loss, not a no-op
+          console.error(`${backup.filename} is missing from the backup`)
+          recordTable(backup.filename, { inserted: 0, failed: 0, unreadable: true })
         }
       } catch (error) {
         console.error(`Error restoring model from ${backup.filename}:`, error)
-        const result = { inserted: 0, failed: 0, unreadable: true }
-        tableResults.push(result)
-        Object.assign(counters, modelRestoreCounters(backup.filename, result))
+        recordTable(backup.filename, { inserted: 0, failed: 0, unreadable: true })
       }
     }
 

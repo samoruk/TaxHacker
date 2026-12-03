@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest"
 import {
   BACKUP_MAX_FILE_BYTES,
   backupMetadata,
+  CORE_BACKUP_TABLES,
   OMITTED_FILES_COUNTER,
   omittedFileCount,
   omittedFilesCounters,
+  requiredBackupTables,
+  tableExportFailedMessage,
 } from "@/lib/backups/metadata"
 
 describe("backupMetadata", () => {
@@ -55,5 +58,38 @@ describe("omittedFilesCounters", () => {
   it("warns only when files were left out", () => {
     expect(omittedFilesCounters({ omittedFiles: [{ path: "a", size: 1 }] })).toEqual({ [OMITTED_FILES_COUNTER]: 1 })
     expect(omittedFilesCounters({ omittedFiles: [] })).toEqual({})
+  })
+})
+
+describe("requiredBackupTables", () => {
+  it("requires every table the archive's metadata lists", () => {
+    const metadata = backupMetadata("1.0", [...CORE_BACKUP_TABLES, "reports.json"], [])
+    expect(requiredBackupTables(JSON.parse(JSON.stringify(metadata)))).toEqual(
+      new Set([...CORE_BACKUP_TABLES, "reports.json"])
+    )
+  })
+
+  it("does not require a table added after the archive was made", () => {
+    const required = requiredBackupTables({ version: "1.0", models: CORE_BACKUP_TABLES })
+    expect(required.has("transactions.json")).toBe(true)
+    expect(required.has("reports.json")).toBe(false)
+  })
+
+  it("requires only the core tables of an archive without usable metadata", () => {
+    for (const metadata of [null, "x", { version: "1.0" }, { version: "1.0", models: "settings.json" }]) {
+      expect(requiredBackupTables(metadata)).toEqual(new Set(CORE_BACKUP_TABLES))
+    }
+    expect(CORE_BACKUP_TABLES).not.toContain("reports.json")
+  })
+
+  it("ignores entries of metadata.models that are not file names", () => {
+    expect(requiredBackupTables({ models: ["files.json", 3, null] })).toEqual(new Set(["files.json"]))
+  })
+})
+
+describe("tableExportFailedMessage", () => {
+  it("names the table and says no archive was made", () => {
+    expect(tableExportFailedMessage("reports.json")).toContain("reports.json")
+    expect(tableExportFailedMessage("reports.json")).toContain("no archive was created")
   })
 })

@@ -1,5 +1,5 @@
 import { getCurrentUser } from "@/lib/auth"
-import { BACKUP_MAX_FILE_BYTES, backupMetadata, OmittedFile } from "@/lib/backups/metadata"
+import { BACKUP_MAX_FILE_BYTES, backupMetadata, OmittedFile, tableExportFailedMessage } from "@/lib/backups/metadata"
 import { uploadEntryName } from "@/lib/backups/upload-entries"
 import { fileExists, getUserUploadsDirectory } from "@/lib/files"
 import { MODEL_BACKUP, modelToJSON } from "@/models/backups"
@@ -22,13 +22,17 @@ export async function GET() {
       return new NextResponse("Internal Server Error", { status: 500 })
     }
 
-    // Backup models
+    // a restore deletes every table first, so an archive without one of them must never be handed out
     for (const backup of MODEL_BACKUP) {
       try {
         const jsonContent = await modelToJSON(user.id, backup)
         rootFolder.file(backup.filename, jsonContent)
       } catch (error) {
         console.error(`Error exporting table ${backup.filename}:`, error)
+        return new NextResponse(tableExportFailedMessage(backup.filename), {
+          status: 500,
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+        })
       }
     }
 
