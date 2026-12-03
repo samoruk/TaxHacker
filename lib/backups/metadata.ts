@@ -48,9 +48,29 @@ export const CORE_BACKUP_TABLES = [
   "transactions.json",
 ]
 
-// an archive without usable metadata.models predates it or was hand-edited, so only the core tables are required
+// a truncated or empty metadata.models cannot waive a core table; it only adds later tables such as reports.json
 export function requiredBackupTables(metadata: unknown): Set<string> {
   const models = metadata && typeof metadata === "object" ? (metadata as { models?: unknown }).models : undefined
-  if (!Array.isArray(models)) return new Set(CORE_BACKUP_TABLES)
-  return new Set(models.filter((model): model is string => typeof model === "string"))
+  const declared = Array.isArray(models) ? models.filter((model): model is string => typeof model === "string") : []
+  return new Set([...CORE_BACKUP_TABLES, ...declared])
+}
+
+export const LEGACY_SQLITE_ENTRY = "data/database.sqlite"
+
+// knownTables limits the check to tables this version restores, so a newer archive's extra table never blocks it
+export function missingBackupTables(entryNames: string[], metadata: unknown, knownTables: string[]): string[] {
+  const entries = new Set(entryNames)
+  const required = requiredBackupTables(metadata)
+  return knownTables.filter((table) => required.has(table) && !entries.has(`data/${table}`))
+}
+
+// null when the archive holds every required table; the restore must not remove any data otherwise
+export function incompleteBackupError(entryNames: string[], metadata: unknown, knownTables: string[]): string | null {
+  const missing = missingBackupTables(entryNames, metadata, knownTables)
+  if (missing.length === 0) return null
+  const hasAnyTable = knownTables.some((table) => entryNames.includes(`data/${table}`))
+  if (!hasAnyTable && entryNames.includes(LEGACY_SQLITE_ENTRY)) {
+    return `This backup uses the old format (${LEGACY_SQLITE_ENTRY} with no table files), which is not supported. Nothing was changed.`
+  }
+  return `This backup is incomplete: ${missing.map((table) => `data/${table}`).join(", ")} missing. Nothing was changed.`
 }

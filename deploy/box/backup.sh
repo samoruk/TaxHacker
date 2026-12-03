@@ -37,10 +37,22 @@ link=()
 rsync -a --delete --exclude=/backups/ "${link[@]}" "$APP_DIR/data/" "$work/data/"
 
 echo "app export"
-if ! curl -fsS --max-time 600 -o "$work/taxhacker-export.zip" "$APP_URL/settings/backups/data"; then
-  rm -f "$work/taxhacker-export.zip"
-  warnings+=("app export failed: app not reachable at $APP_URL")
+export_zip="$work/taxhacker-export.zip"
+# no -f, so an error response body is kept and can be quoted in the warning
+if status=$(curl -sS --max-time 600 -o "$export_zip" -w '%{http_code}' "$APP_URL/settings/backups/data" 2>"$work/.export.err"); then
+  if [ "${status:0:1}" != "2" ]; then
+    detail=$(head -c 300 "$export_zip" 2>/dev/null | tr -d '\r' | tr '\t' ' ' | paste -sd ' ' - || true)
+    rm -f "$export_zip"
+    warnings+=("app export failed: HTTP $status from $APP_URL${detail:+: $detail}")
+  fi
+else
+  # curl reports 000 when no response arrived at all
+  status=${status#000}
+  detail=$(tr -d '\r' <"$work/.export.err" | paste -sd ' ' - || true)
+  rm -f "$export_zip"
+  warnings+=("app export failed at $APP_URL${status:+ (HTTP $status)}${detail:+: $detail}")
 fi
+rm -f "$work/.export.err"
 
 echo "images"
 for ref in "${IMAGES[@]}"; do

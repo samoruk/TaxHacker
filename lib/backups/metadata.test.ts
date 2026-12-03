@@ -3,6 +3,9 @@ import {
   BACKUP_MAX_FILE_BYTES,
   backupMetadata,
   CORE_BACKUP_TABLES,
+  incompleteBackupError,
+  LEGACY_SQLITE_ENTRY,
+  missingBackupTables,
   OMITTED_FILES_COUNTER,
   omittedFileCount,
   omittedFilesCounters,
@@ -75,15 +78,79 @@ describe("requiredBackupTables", () => {
     expect(required.has("reports.json")).toBe(false)
   })
 
-  it("requires only the core tables of an archive without usable metadata", () => {
+  it("requires the core tables of an archive without usable metadata", () => {
     for (const metadata of [null, "x", { version: "1.0" }, { version: "1.0", models: "settings.json" }]) {
       expect(requiredBackupTables(metadata)).toEqual(new Set(CORE_BACKUP_TABLES))
     }
     expect(CORE_BACKUP_TABLES).not.toContain("reports.json")
   })
 
+  it("still requires the core tables when metadata.models is empty", () => {
+    expect(requiredBackupTables({ version: "1.0", models: [] })).toEqual(new Set(CORE_BACKUP_TABLES))
+  })
+
+  it("still requires the core tables when metadata.models is truncated", () => {
+    expect(requiredBackupTables({ version: "1.0", models: ["settings.json", "files.json"] })).toEqual(
+      new Set(CORE_BACKUP_TABLES)
+    )
+  })
+
+  it("adds a declared later table to the core ones", () => {
+    expect(requiredBackupTables({ version: "1.0", models: ["reports.json"] })).toEqual(
+      new Set([...CORE_BACKUP_TABLES, "reports.json"])
+    )
+  })
+
   it("ignores entries of metadata.models that are not file names", () => {
-    expect(requiredBackupTables({ models: ["files.json", 3, null] })).toEqual(new Set(["files.json"]))
+    expect(requiredBackupTables({ models: ["files.json", 3, null] })).toEqual(new Set(CORE_BACKUP_TABLES))
+  })
+})
+
+describe("incompleteBackupError", () => {
+  const known = [...CORE_BACKUP_TABLES, "reports.json"]
+  const entriesFor = (tables: string[]) => [
+    "data/metadata.json",
+    ...tables.map((table) => `data/${table}`),
+    "data/uploads/a.pdf",
+  ]
+
+  it("accepts an archive holding every core table", () => {
+    expect(incompleteBackupError(entriesFor(CORE_BACKUP_TABLES), { models: CORE_BACKUP_TABLES }, known)).toBeNull()
+    expect(incompleteBackupError(entriesFor(CORE_BACKUP_TABLES), null, known)).toBeNull()
+  })
+
+  it("leaves reports.json optional for an archive that does not declare it", () => {
+    expect(missingBackupTables(entriesFor(CORE_BACKUP_TABLES), { models: [] }, known)).toEqual([])
+  })
+
+  it("requires reports.json when the archive declares it", () => {
+    const metadata = { models: [...CORE_BACKUP_TABLES, "reports.json"] }
+    expect(missingBackupTables(entriesFor(CORE_BACKUP_TABLES), metadata, known)).toEqual(["reports.json"])
+    expect(incompleteBackupError(entriesFor(CORE_BACKUP_TABLES), metadata, known)).toBe(
+      "This backup is incomplete: data/reports.json missing. Nothing was changed."
+    )
+  })
+
+  it("names every missing core table even when metadata.models is truncated", () => {
+    const present = CORE_BACKUP_TABLES.filter((table) => table !== "files.json" && table !== "transactions.json")
+    expect(incompleteBackupError(entriesFor(present), { models: ["settings.json"] }, known)).toBe(
+      "This backup is incomplete: data/files.json, data/transactions.json missing. Nothing was changed."
+    )
+  })
+
+  it("does not require a declared table this version does not restore", () => {
+    const metadata = { models: [...CORE_BACKUP_TABLES, "invoices.json"] }
+    expect(incompleteBackupError(entriesFor(CORE_BACKUP_TABLES), metadata, known)).toBeNull()
+  })
+
+  it("rejects the old sqlite archive format", () => {
+    const error = incompleteBackupError([LEGACY_SQLITE_ENTRY, "data/uploads/a.pdf"], null, known)
+    expect(error).toContain("not supported")
+    expect(error).toContain("Nothing was changed.")
+  })
+
+  it("reports an archive with no tables and no sqlite file as incomplete", () => {
+    expect(incompleteBackupError(["data/uploads/a.pdf"], null, known)).toContain("This backup is incomplete:")
   })
 })
 
