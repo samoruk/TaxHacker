@@ -380,13 +380,15 @@
       page copy states the 64 MB per-file limit
 - [x] ➕ (Codex review of e5b407a, MINOR) file preview: the `image/unknown` decoder fallback gets the sandbox CSP (or
       a preview error); only verified raster and PDF responses are exempt
-- [ ] ➕ revmux review round on the branch; fix what survives verification
-- [ ] move this plan to `docs/plans/completed/` and commit on `me-mods`
-- [ ] on the box: `systemctl --user start taxhacker-backup` and confirm today's folder in
+- [x] ➕ revmux review round on the branch; fix what survives verification (rounds 04 and 05; NUL/UTF-16 reports,
+      tag-limit refusal, pre-existing in-app restore data loss: number-like text, uncategorized transactions, JSON
+      nulls, incomplete archives refused before the wipe)
+- [x] move this plan to `docs/plans/completed/` and commit on `me-mods`
+- [x] on the box: `systemctl --user start taxhacker-backup` and confirm today's folder in
       `~/taxhacker-backups/daily/` is complete (journal ends without error)
-- [ ] sync code with a git bundle over ssh to `~/taxhacker`, fast-forward `me-mods`
-- [ ] build the image and recreate the app container with podman-compose; the migration runs on start
-- [ ] verify on the box (via `ssh -L 7331:127.0.0.1:7331 192.168.42.190`): `/reports` loads, one upload works,
+- [x] sync code with a git bundle over ssh to `~/taxhacker`, fast-forward `me-mods`
+- [x] build the image and recreate the app container with podman-compose; the migration runs on start
+- [x] verify on the box (via `ssh -L 7331:127.0.0.1:7331 192.168.42.190`): `/reports` loads, one upload works,
       search finds it, `uploads/<email>/reports/` holds the file; app logs clean
 
 ## Post-Completion
