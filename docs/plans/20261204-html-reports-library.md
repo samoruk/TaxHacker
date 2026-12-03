@@ -331,6 +331,12 @@
       frame's console `fetch("/api/currency")` rejects, `parent.document` throws, and a `<form method=post>` to an
       app path changes nothing; Open in new tab behaves the same
 - [ ] in-app backup round trip locally (Windows): export, restore, report and its file come back, existing Files too
+- [ ] ➕ (Codex review of 1b7b839, MINOR) `app/(app)/reports/actions.ts` delete: an error after the delete may have
+      committed re-reads the row; if it is gone, remove the file and report success
+- [ ] ➕ (Codex review of 717901d, MINOR) `components/reports/report-tags-editor.tsx`: tag saves send add/remove
+      operations (or the expected previous set) so two tabs editing tags do not silently drop each other's change
+- [ ] ➕ (Codex review of 717901d, MINOR) `app/(app)/reports/[reportId]/page.tsx`: the iframe keeps a useful minimum
+      height and the page scrolls when the header is tall; long unbroken tags wrap
 - [ ] full gate: `npm test`, `npm run typecheck:test`, `npm run lint`, `npm run build`
 
 ### Task 9: Update documentation
