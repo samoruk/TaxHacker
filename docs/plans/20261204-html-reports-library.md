@@ -1,0 +1,304 @@
+# HTML Reports Library
+
+## Overview
+- a Reports section that keeps uploaded single-page HTML reports (recommendations made elsewhere: Claude/hdoc
+  pages, advisor exports) in one place and makes them easy to find again
+- upload one or several `.html` files in the browser, find them by full-text search and tags, open them full
+  width in an isolated viewer, rename, tag, replace the file, download, delete
+- standalone: no links to transactions, projects or items; Files, Unsorted, AI analysis and the duplicate guard
+  for receipts stay untouched
+- report files live under the user's uploads folder, so the box's daily backup covers them; the in-app backup
+  (Settings → Backups) learns about them too, because its restore wipes the uploads folder
+- ends with a deploy to the CachyOS box
+
+## Context (from discovery)
+- Next.js 15 App Router, Prisma 6 + Postgres, shadcn/ui, Vitest for pure modules under `lib/**`
+- patterns to follow: `app/(app)/items/` (layout, loading, actions.ts, `[productKey]` page),
+  `app/(app)/files/download/[fileId]/route.ts` (auth + ownership + stream), `models/*.ts`, `lib/files.ts`
+  (`FILE_UPLOAD_PATH`, `getUserUploadsDirectory`, `fullPathForFile`), `lib/items/*` (pure module + test beside it)
+- `middleware.ts` matcher lists protected paths; `/reports` must be added
+- sidebar entries in `components/sidebar/sidebar.tsx` and `components/sidebar/mobile-menu.tsx`
+- `next.config.ts` server action body limit is 256 MB, enough for 20 MB files
+- in-app backup: `models/backups.ts` `MODEL_BACKUP` (rows as JSON) and `app/(app)/settings/backups/data/route.ts`
+  (zips the whole uploads folder); `restoreBackupAction` runs `cleanupUserTables` over `MODEL_BACKUP` and
+  `fs.rm` of the user's uploads folder, then restores only files referenced by `File` rows
+- box: `ssh 192.168.42.190` (fish shell, run scripts via `bash -s`), checkout `~/taxhacker` on `me-mods`, rootless
+  Podman + podman-compose, local image `localhost/taxhacker-memods:latest`, code synced via git bundle,
+  backup via `systemctl --user start taxhacker-backup`, migrations run on container start
+- no new npm dependency
+- helpers to reuse: `sha256Hex` (`lib/files/hash.ts`), `dedupeBatch` (`lib/files/dedupe-batch.ts`), `archivedDate`
+  (`lib/items/backup-rows.ts`), the P2002 → duplicate handling in `storeUploadedFiles` (`lib/files/upload.ts`),
+  `isEnoughStorageToUploadFile` / `getDirectorySize` (`lib/files.ts`) and the storage recompute in
+  `app/(app)/files/actions.ts`, the `path.resolve` + `startsWith(dir + sep)` guard in `unlinkStoredFile`
+  (`models/files.ts`)
+- `preprocessRowData` in `models/backups.ts` turns `""` into `null` and numeric-looking strings into numbers before
+  a row's `restore` runs
+- the in-app export names zip entries with `file.replace(userUploadsDirectory, "")`, which yields backslash names
+  on Windows; restore lookups then miss (Linux, the box, is fine)
+
+## Development Approach
+- **testing approach**: Regular (code first, then tests)
+- complete each task fully before moving to the next
+- make small, focused changes
+- **CRITICAL: every task MUST include new/updated tests** for code changes in that task
+  - tested logic lives in pure modules under `lib/reports/` with `*.test.ts` beside them (project rule: no DB in tests)
+  - tests cover both success and error scenarios
+- **CRITICAL: all tests must pass before starting next task** - no exceptions
+- **CRITICAL: update this plan file when scope changes during implementation**
+- gates per task: `npm test`, `npm run typecheck:test`, `npm run lint`; `npm run build` at UI tasks and at the end
+
+## Testing Strategy
+- **unit tests**: Vitest, pure functions in `lib/reports/*.ts`
+- **e2e tests**: the project has none; UI is checked manually (Task 8 and Post-Completion)
+
+## Progress Tracking
+- mark completed items with `[x]` immediately when done
+- add newly discovered tasks with ➕ prefix
+- document issues/blockers with ⚠️ prefix
+- update plan if implementation deviates from original scope
+- keep plan in sync with actual work done
+
+## Solution Overview
+- new `Report` table plus files on disk at `uploads/<email>/reports/<id>.html`
+- isolation: the report is never rendered from the app's origin. The raw route answers with
+  `Content-Security-Policy: sandbox allow-scripts allow-popups allow-forms allow-modals allow-downloads` (opaque
+  origin even when opened in a new tab) and the viewer embeds it in an iframe with the same `sandbox` flags,
+  never `allow-same-origin`. Report scripts, charts, print and CSV buttons work; they cannot read app responses
+  (CORS) or reach the parent page. The box runs `SELF_HOSTED_MODE=true`, so cookies are not the protection there:
+  the opaque origin is. Server actions refuse `Origin: null`
+- search: Prisma `contains` with `mode: "insensitive"` on title and search text, OR tag equality; tag chips are
+  counted in JS over the user's reports (a personal library stays small)
+- duplicates: `@@unique([userId, contentHash])`, same guard as Files
+- rejected on purpose: reusing the `File` table (mixes into Unsorted and the analysis), HTML in the DB with
+  scripts stripped (breaks interactive reports)
+
+## Technical Details
+- **model**
+  ```prisma
+  model Report {
+    id          String   @id @default(uuid()) @db.Uuid
+    userId      String   @map("user_id") @db.Uuid
+    user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    title       String
+    filename    String
+    path        String
+    size        Int
+    contentHash String   @map("content_hash")
+    tags        String[] @default([])
+    searchText  String   @default("") @map("search_text")
+    createdAt   DateTime @default(now()) @map("created_at")
+    updatedAt   DateTime @updatedAt @map("updated_at")
+
+    @@unique([userId, contentHash])
+    @@index([userId, createdAt])
+    @@map("reports")
+  }
+  ```
+- **limits**: 20 MB per file; extensions `.html`/`.htm`; search text capped at 200 000 chars; tag ≤ 40 chars,
+  ≤ 20 tags; title ≤ 200 chars
+- **title**: first `<title>` content, entities decoded, whitespace collapsed; empty → filename without extension
+- **search text**: drop `<script>`, `<style>`, `<noscript>`, `<template>`, comments; replace tags with spaces;
+  decode named (common set) and numeric entities; collapse whitespace; cap
+- **tags**: trim, lowercase, collapse inner whitespace, drop empty, dedupe, cap
+- **excerpt**: ~160 chars around the first case-insensitive match of `q` in the search text, with `…` at cut ends;
+  null when the match is only in title or tags
+- **paths**: stored as posix strings `reports/<id>.html` / `reports/<id>.<stamp>.html`; restored or read paths must
+  match `^reports/<uuid>(\.\d+)?\.html$`, and the routes resolve them under the reports directory with the
+  `unlinkStoredFile`-style guard
+- **upload flow (files one at a time, never `Promise.all`)**: validate → storage check → read bytes → `sha256Hex` →
+  `dedupeBatch` within the batch → duplicate check → write `reports/<id>.html` → create row; a P2002 on create is
+  `duplicate`; any other row failure removes the written file. Result per file:
+  `added | duplicate (existingId) | rejected (reason)`; storage used recomputed once after the batch
+- **replace flow**: validate → storage check → hash → refuse if another report has that hash → write
+  `reports/<id>.<stamp>.html` → update row (path, size, hash, searchText, filename) → remove old file; on row
+  failure remove the new file; storage recomputed
+- **delete**: row, then file through the guard; storage recomputed
+- **list query**: selects `searchText` only when `q` is set
+- **routes**
+  - `GET /reports/[id]/raw`: `Content-Type: text/html; charset=utf-8`, the sandbox CSP,
+    `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cache-Control: private, no-store`
+  - `GET /reports/[id]/download`: same bytes, `Content-Disposition: attachment` with an ASCII fallback
+    `filename="..."` and `filename*=UTF-8''...`
+- **in-app backup**: `reports.json` entry appended to `MODEL_BACKUP` (rows keep `id`, since the path depends on it;
+  `searchText` is left out and recomputed from the restored bytes); the restore writes back report files from
+  `data/uploads/reports/...` in the zip for every restored report row; a row whose file is missing from the zip is
+  kept and shows the "file missing" state, like Files; archives without `reports.json` restore no reports (same as
+  every other table under "remove existing data"). Export zip entry names become posix so Windows round trips work
+
+## What Goes Where
+- **Implementation Steps** (`[ ]` checkboxes): code, tests, docs, box deploy
+- **Post-Completion** (no checkboxes): checks the user does in the browser afterwards
+
+## Implementation Steps
+
+### Task 1: Pure report helpers (title, search text, tags, excerpt, upload checks)
+
+**Files:**
+- Create: `lib/reports/html.ts`
+- Create: `lib/reports/html.test.ts`
+- Create: `lib/reports/tags.ts`
+- Create: `lib/reports/tags.test.ts`
+- Create: `lib/reports/excerpt.ts`
+- Create: `lib/reports/excerpt.test.ts`
+- Create: `lib/reports/upload.ts`
+- Create: `lib/reports/upload.test.ts`
+
+- [ ] `html.ts`: `extractTitle(html, filename)` and `extractSearchText(html)` with entity decoding and cap
+- [ ] `tags.ts`: `normalizeTags(input: string[] | string)` and `countTags(reports)` sorted by count then name
+- [ ] `excerpt.ts`: `searchExcerpt(text, query)`
+- [ ] `upload.ts` (imported by the client upload zone too: no `path`, `fs` or `server-only`):
+      `checkReportUpload({ name, size })` → ok or reason (extension, size, empty), `reportFilePath(id, stamp?)` as
+      a template string, `isValidReportPath(p)` for the `^reports/<uuid>(\.\d+)?\.html$` whitelist; limits as
+      constants
+- [ ] tests: titles (normal, missing, empty, entities, whitespace, fallback), search text (script/style/comment
+      dropped, entities, whitespace, cap), tags (trim, case, dupes, empties, caps, counting), excerpt (start, middle,
+      end, no match, case), upload checks (good, `.htm`, wrong ext, too large, empty), path whitelist (good, stamped,
+      `..`, backslash, absolute, wrong extension)
+- [ ] run `npm test` and `npm run typecheck:test` - must pass before Task 2
+
+### Task 2: Report table, migration and data access
+
+**Files:**
+- Modify: `prisma/schema.prisma`
+- Create: `prisma/migrations/<timestamp>_reports/migration.sql`
+- Create: `models/reports.ts`
+- Modify: `lib/files.ts`
+
+- [ ] start the laptop's local Postgres (its containers are stopped since the move to the box)
+- [ ] add `Report` model and `reports Report[]` on `User`; `npx prisma migrate dev --name reports`, review the SQL,
+      then `npx prisma generate` so the client types exist before the typecheck
+- [ ] `lib/files.ts`: `getUserReportsDirectory(user)` beside the existing directory helpers
+- [ ] `models/reports.ts`: `getReports(userId, { q, tag })` newest first, `getReportById(id, userId)`,
+      `getReportByHash(userId, hash)`, `getReportTags(userId)`, `createReport`, `updateReport`, `deleteReport`
+- [ ] tests: none for the DB layer (project rule); any query-shaping logic that grows beyond a Prisma call moves
+      to `lib/reports/` with a test
+- [ ] run `npm test`, `npm run typecheck:test`, `npm run lint` - must pass before Task 3
+
+### Task 3: Server actions (upload, replace, edit, delete)
+
+**Files:**
+- Create: `app/(app)/reports/actions.ts`
+- Modify: `lib/reports/upload.ts`
+- Modify: `lib/reports/upload.test.ts`
+
+- [ ] `uploadReportsAction(formData)`: files one at a time, `dedupeBatch` within the batch, P2002 → duplicate,
+      storage check before each write and one storage recompute after, per-file `added | duplicate | rejected`
+      results, `{ success, data, error }`
+- [ ] `replaceReportAction(formData)`: replace flow; refuses a hash owned by another report; old file removed last;
+      storage recompute
+- [ ] `updateReportAction(formData)`: title (trimmed, non-empty, capped) and tags via `normalizeTags`
+- [ ] `deleteReportAction(formData)`: row then file through the path guard; a missing file is not an error; storage
+      recompute
+- [ ] move any branching that decides an outcome (e.g. `classifyUpload(check, existingHashOwner, reportId?)`) into
+      `lib/reports/upload.ts` and test it: new, duplicate on upload, same file on replace of itself, duplicate of
+      another report on replace, rejected
+- [ ] run `npm test`, `npm run typecheck:test`, `npm run lint` - must pass before Task 4
+
+### Task 4: Raw and download routes with isolation headers
+
+**Files:**
+- Create: `app/(app)/reports/[reportId]/raw/route.ts`
+- Create: `app/(app)/reports/[reportId]/download/route.ts`
+- Create: `lib/reports/headers.ts`
+- Create: `lib/reports/headers.test.ts`
+- Modify: `middleware.ts`
+
+- [ ] `headers.ts`: `reportViewHeaders()` and `reportDownloadHeaders(filename)` (ASCII fallback + RFC 5987
+      `filename*`, quotes and control chars stripped)
+- [ ] routes: auth + ownership like the files download route, path checked with `isValidReportPath` and resolved
+      under the reports directory with the `startsWith(dir + sep)` guard, 404 when the row or the file is missing
+- [ ] add `/reports/:path*` to the `middleware.ts` matcher
+- [ ] tests: view headers contain the sandbox CSP (with modals and downloads) without `allow-same-origin` and
+      nosniff; download headers for
+      ASCII, Cyrillic, quotes and newline in the filename
+- [ ] run `npm test`, `npm run typecheck:test`, `npm run lint` - must pass before Task 5
+
+### Task 5: Reports list page with upload, search and tag chips
+
+**Files:**
+- Create: `app/(app)/reports/layout.tsx`
+- Create: `app/(app)/reports/page.tsx`
+- Create: `app/(app)/reports/loading.tsx`
+- Create: `components/reports/upload-zone.tsx`
+- Create: `components/reports/reports-search.tsx`
+- Create: `components/reports/reports-list.tsx`
+- Modify: `components/sidebar/sidebar.tsx`
+- Modify: `components/sidebar/mobile-menu.tsx`
+
+- [ ] layout with the items page padding; server page reads `?q=` and `?tag=`, loads reports and tag counts
+- [ ] upload zone: drop area + picker (`multiple`, `accept=".html,.htm"`), shows per-file results with a link for
+      duplicates, refreshes the list
+- [ ] search box (debounced, writes `?q=`), tag chips (toggle `?tag=`), rows newest first with title, tags, date,
+      size and excerpt; empty state "No reports yet — drop .html files here."
+- [ ] sidebar and mobile menu entry "Reports" below Items with a `ScrollText` icon (`FileText` is Transactions')
+- [ ] tests: no new pure logic expected; any formatting helper added (e.g. size) goes to `lib/reports/` with a test
+- [ ] run `npm test`, `npm run typecheck:test`, `npm run lint`, `npm run build` - must pass before Task 6
+
+### Task 6: Report view page
+
+**Files:**
+- Create: `app/(app)/reports/[reportId]/page.tsx`
+- Create: `app/(app)/reports/[reportId]/loading.tsx`
+- Create: `components/reports/report-header.tsx`
+- Create: `components/reports/report-tags-editor.tsx`
+
+- [ ] header bar: back, inline-editable title, tags editor with suggestions from `getReportTags`, Replace file (file
+      picker → `replaceReportAction`), Download, Open in new tab (raw route), Delete with confirm → back to list
+- [ ] full-height `<iframe sandbox="allow-scripts allow-popups allow-forms allow-modals allow-downloads"
+      src=".../raw">`
+- [ ] file missing on disk: message in place of the frame, Delete still offered
+- [ ] tests: none expected beyond Task 1–4 helpers; add one for any new pure helper
+- [ ] run `npm test`, `npm run typecheck:test`, `npm run lint`, `npm run build` - must pass before Task 7
+
+### Task 7: Reports in the in-app backup and restore
+
+**Files:**
+- Modify: `models/backups.ts`
+- Modify: `app/(app)/settings/backups/actions.ts`
+- Modify: `app/(app)/settings/backups/data/route.ts`
+- Create: `lib/reports/backup-rows.ts`
+- Create: `lib/reports/backup-rows.test.ts`
+
+- [ ] `backup-rows.ts`: `reportToBackupRow(row)` (no `searchText`) and `reportFromBackupRow(json)` that survives
+      `preprocessRowData`: `String(...)` on title/filename, backslashes → `/`, `isValidReportPath` or null, tags
+      normalised (array or null), `archivedDate` for `createdAt`, `id` kept, `searchText: ""`, `size` a number
+- [ ] `MODEL_BACKUP`: append a `reports.json` entry using them (any position is cleared by `cleanupUserTables`)
+- [ ] export: zip entry names as posix relative paths (`path.relative(...).split(path.sep).join("/")`) in
+      `data/route.ts`
+- [ ] restore: after the attachments loop, for each restored report look up `path.posix.join("data/uploads", p)`,
+      write it under the reports directory with the guard, recompute `searchText` and `size` from the bytes; a
+      report whose file is missing stays (file-missing state); count "Restored reports"
+- [ ] tests: row round trip, title `"2025"` arriving as a number, `searchText`/tags arriving as `null`, Windows
+      backslash path, path outside `reports/` → null, missing/invalid fields
+- [ ] run `npm test`, `npm run typecheck:test`, `npm run lint` - must pass before Task 8
+
+### Task 8: Verify acceptance criteria
+- [ ] every Overview item implemented: upload (multi, duplicate, rejected), search by body word, tag filter,
+      rename, tags, replace, download, open in new tab, delete, sidebar + mobile entry
+- [ ] edge cases: non-HTML, > 20 MB, report without `<title>`, Cyrillic filename download, missing file on disk
+- [ ] local run (`npm run dev` against the local dev DB) with a real hdoc report with charts: scripts run; in the
+      frame's console `fetch("/api/currency")` rejects, `parent.document` throws, and a `<form method=post>` to an
+      app path changes nothing; Open in new tab behaves the same
+- [ ] in-app backup round trip locally (Windows): export, restore, report and its file come back, existing Files too
+- [ ] full gate: `npm test`, `npm run typecheck:test`, `npm run lint`, `npm run build`
+
+### Task 9: Update documentation
+- [ ] README.md: Reports section in the feature list
+- [ ] CLAUDE.md: note that uploaded HTML is only ever served with the sandbox CSP
+- [ ] `deploy/box/README.md`: mention reports live under `data/uploads/<email>/reports/`
+
+### Task 10: [Final] Deploy to the CachyOS box
+- [ ] move this plan to `docs/plans/completed/` and commit on `me-mods`
+- [ ] on the box: `systemctl --user start taxhacker-backup` and confirm today's folder in
+      `~/taxhacker-backups/daily/` is complete (journal ends without error)
+- [ ] sync code with a git bundle over ssh to `~/taxhacker`, fast-forward `me-mods`
+- [ ] build the image and recreate the app container with podman-compose; the migration runs on start
+- [ ] verify on the box (via `ssh -L 7331:127.0.0.1:7331 192.168.42.190`): `/reports` loads, one upload works,
+      search finds it, `uploads/<email>/reports/` holds the file; app logs clean
+
+## Post-Completion
+*Items requiring manual intervention or external systems - no checkboxes, informational only*
+
+**Manual verification**
+- on the phone: list, search and open a report; check the frame scrolls
+- after the next 03:00 backup: `~/taxhacker-backups/daily/<day>/data/uploads/*/reports/` contains the reports
