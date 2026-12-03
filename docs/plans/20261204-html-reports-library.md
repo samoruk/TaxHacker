@@ -367,7 +367,7 @@
       prove the statement was refused (drop P2005, P2016, P2023); tests
 - [x] ➕ (Codex review of 3d8f88a, MINOR) `models/reports.ts` / actions: a tag add that the 20-tag cap drops after
       rebase returns an explicit "tag limit reached" error instead of success; test the pure part
-- [ ] ➕ local in-app backup round trip again after e5b407a/a50f6a7 (save DB + uploads first, restore them after)
+- [x] ➕ local in-app backup round trip again after e5b407a/a50f6a7 (save DB + uploads first, restore them after)
 - [ ] ➕ revmux review round on the branch; fix what survives verification
 - [ ] move this plan to `docs/plans/completed/` and commit on `me-mods`
 - [ ] on the box: `systemctl --user start taxhacker-backup` and confirm today's folder in
