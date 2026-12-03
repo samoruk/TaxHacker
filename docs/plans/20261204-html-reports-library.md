@@ -194,6 +194,13 @@
 - [ ] move any branching that decides an outcome (e.g. `classifyUpload(check, existingHashOwner, reportId?)`) into
       `lib/reports/upload.ts` and test it: new, duplicate on upload, same file on replace of itself, duplicate of
       another report on replace, rejected
+- [ ] ➕ (Codex review of b9a9bf5, MINOR) `lib/reports/html.ts`: comments inside script/style raw text no longer
+      swallow later visible text; nested `<template>` fully excluded; entity lookup uses own keys only, so
+      `&constructor;` stays literal; tests for each
+- [ ] ➕ (Codex review of b9a9bf5, MINOR) `lib/reports/excerpt.ts`: excerpt boundaries never split a surrogate pair;
+      test with emoji at both cut ends
+- [ ] ➕ (Codex review of b9a9bf5, MINOR) `lib/reports/upload.ts`: `isValidReportPath` keeps `reports/` and `.html`
+      case-sensitive, hex either case; tests for `Reports/…` and `….HTML` rejected
 - [ ] run `npm test`, `npm run typecheck:test`, `npm run lint` - must pass before Task 4
 
 ### Task 4: Raw and download routes with isolation headers
