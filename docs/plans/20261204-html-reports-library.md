@@ -239,20 +239,25 @@
 - Create: `components/reports/reports-list.tsx`
 - Modify: `components/sidebar/sidebar.tsx`
 - Modify: `components/sidebar/mobile-menu.tsx`
+- ➕ Modify: `components/files/screen-drop-area.tsx` (the global Files drop overlay stays off on `/reports`)
+- ➕ Create: `lib/reports/links.ts` (`reportListFilters`, `reportsListHref`, `reportHref`)
+- ➕ Create: `lib/reports/links.test.ts`
 
-- [ ] layout with the items page padding; server page reads `?q=` and `?tag=`, loads reports and tag counts
-- [ ] upload zone: drop area + picker (`multiple`, `accept=".html,.htm"`), shows per-file results with a link for
+- [x] layout with the items page padding; server page reads `?q=` and `?tag=`, loads reports and tag counts
+- [x] upload zone: drop area + picker (`multiple`, `accept=".html,.htm"`), shows per-file results with a link for
       duplicates, refreshes the list
-- [ ] search box (debounced, writes `?q=`), tag chips (toggle `?tag=`), rows newest first with title, tags, date,
+- [x] search box (debounced, writes `?q=`), tag chips (toggle `?tag=`), rows newest first with title, tags, date,
       size and excerpt; empty state "No reports yet — drop .html files here."
-- [ ] sidebar and mobile menu entry "Reports" below Items with a `ScrollText` icon (`FileText` is Transactions')
-- [ ] tests: no new pure logic expected; any formatting helper added (e.g. size) goes to `lib/reports/` with a test
-- [ ] ➕ (Codex review of b1a2afd, MINOR, confirmed: `contains: "%"` sends `ILIKE '%%%'` and matches all)
+- [x] sidebar and mobile menu entry "Reports" below Items with a `ScrollText` icon (`FileText` is Transactions')
+- [x] tests: no new pure logic expected; any formatting helper added (e.g. size) goes to `lib/reports/` with a test
+      (size uses the existing `formatBytes`; URL/filter helpers in `links.ts` and `mergeUploadResults` in
+      `upload.ts` are tested)
+- [x] ➕ (Codex review of b1a2afd, MINOR, confirmed: `contains: "%"` sends `ILIKE '%%%'` and matches all)
       `lib/reports/query.ts`: escape `\`, `%`, `_` in the title/searchText `contains` operands; keep the unescaped
       normalized query for tag equality and excerpts; tests for `%`, `_`, `\`
-- [ ] ➕ (Codex review of b1a2afd, MINOR) `lib/reports/query.ts`: strip NUL from `q` and `tag` before building
+- [x] ➕ (Codex review of b1a2afd, MINOR) `lib/reports/query.ts`: strip NUL from `q` and `tag` before building
       filters, so Postgres never rejects the parameter; test
-- [ ] run `npm test`, `npm run typecheck:test`, `npm run lint`, `npm run build` - must pass before Task 6
+- [x] run `npm test`, `npm run typecheck:test`, `npm run lint`, `npm run build` - must pass before Task 6
 
 ### Task 6: Report view page
 

@@ -5,7 +5,7 @@ import { uploadFilesAction } from "@/app/(app)/files/actions"
 import { uploadTransactionFilesAction } from "@/app/(app)/transactions/actions"
 import { reportUploadIssues } from "@/components/files/upload-feedback"
 import { AlertCircle, CloudUpload, Loader2 } from "lucide-react"
-import { useParams, useRouter } from "next/navigation"
+import { useParams, usePathname, useRouter } from "next/navigation"
 import { startTransition, useCallback, useEffect, useRef, useState } from "react"
 
 export default function ScreenDropArea({ children }: { children: React.ReactNode }) {
@@ -16,9 +16,12 @@ export default function ScreenDropArea({ children }: { children: React.ReactNode
   const [uploadError, setUploadError] = useState("")
   const dragCounter = useRef(0)
   const { transactionId } = useParams()
+  // reports have their own drop zone; propagation is left alone there so its React handlers still see the drop
+  const isReportsPage = /^\/reports(\/|$)/.test(usePathname() ?? "")
 
   const handleDragEnter = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault()
+    if (isReportsPage) return
     e.stopPropagation()
 
     // Check if the dragged items are files
@@ -42,11 +45,13 @@ export default function ScreenDropArea({ children }: { children: React.ReactNode
 
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault()
+    if (isReportsPage) return
     e.stopPropagation()
   }
 
   const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault()
+    if (isReportsPage) return
     e.stopPropagation()
     dragCounter.current--
 
@@ -58,6 +63,7 @@ export default function ScreenDropArea({ children }: { children: React.ReactNode
   const handleDrop = useCallback(
     async (e: React.DragEvent<HTMLDivElement>) => {
       e.preventDefault()
+      if (isReportsPage) return
       e.stopPropagation()
 
       // Reset counter and dragging state
@@ -102,7 +108,7 @@ export default function ScreenDropArea({ children }: { children: React.ReactNode
         }
       }
     },
-    [transactionId, router, showNotification]
+    [transactionId, router, showNotification, isReportsPage]
   )
 
   // Add event listeners to document body

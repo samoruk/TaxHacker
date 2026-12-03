@@ -5,6 +5,7 @@ import {
   checkReportUpload,
   classifyUpload,
   isValidReportPath,
+  mergeUploadResults,
   REPORT_MAX_BYTES,
   reportFilePath,
   reportTitleInput,
@@ -180,5 +181,33 @@ describe("reportTitleInput", () => {
   it("caps the length without splitting a surrogate pair", () => {
     expect(reportTitleInput("a".repeat(500))).toHaveLength(REPORT_TITLE_MAX_LENGTH)
     expect(reportTitleInput(`${"a".repeat(REPORT_TITLE_MAX_LENGTH - 1)}😀`)).toHaveLength(REPORT_TITLE_MAX_LENGTH - 1)
+  })
+})
+
+describe("mergeUploadResults", () => {
+  it("keeps local refusals in place and fills the rest with the server results in order", () => {
+    const merged = mergeUploadResults(
+      ["a.html", { name: "b.pdf", status: "rejected", reason: "Only .html and .htm files can be uploaded" }, "c.html"],
+      [
+        { name: "a.html", status: "added", id: ID },
+        { name: "c.html", status: "duplicate", existingId: ID },
+      ],
+      "Upload failed"
+    )
+    expect(merged.map((result) => result.name)).toEqual(["a.html", "b.pdf", "c.html"])
+    expect(merged.map((result) => result.status)).toEqual(["added", "rejected", "duplicate"])
+  })
+
+  it("answers the fallback when the server returned fewer results", () => {
+    const merged = mergeUploadResults(["a.html", "b.html"], [{ name: "a.html", status: "added", id: ID }], "Failed")
+    expect(merged).toEqual([
+      { name: "a.html", status: "added", id: ID },
+      { name: "b.html", status: "rejected", reason: "Failed" },
+    ])
+  })
+
+  it("needs no server results when every file was refused locally", () => {
+    const local = [{ name: "x.txt", status: "rejected" as const, reason: "nope" }]
+    expect(mergeUploadResults(local, [], "Upload failed")).toEqual(local)
   })
 })

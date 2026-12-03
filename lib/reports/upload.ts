@@ -70,3 +70,16 @@ export function reportTitleInput(value: unknown): string | null {
   const title = capText(value.trim().replace(/\s+/g, " "), REPORT_TITLE_MAX_LENGTH).trim()
   return title || null
 }
+
+// the client checks files before sending them; a string is the name of a sent file awaiting the server's result
+export function mergeUploadResults(
+  local: (ReportUploadResult | string)[],
+  server: ReportUploadResult[],
+  fallback: string
+): ReportUploadResult[] {
+  let next = 0
+  return local.map((entry) => {
+    if (typeof entry !== "string") return entry
+    return server[next++] ?? { name: entry, status: "rejected", reason: fallback }
+  })
+}

@@ -12,21 +12,34 @@ export function isReportId(value: unknown): value is string {
   return typeof value === "string" && UUID.test(value)
 }
 
+// postgres rejects a text parameter holding NUL, so it is dropped before any filter is built
+function withoutNul(value: string | null | undefined): string {
+  return String(value ?? "").replace(/\0/g, "")
+}
+
 export function reportSearchQuery(q: string | null | undefined): string {
-  return String(q ?? "")
-    .trim()
-    .replace(/\s+/g, " ")
+  return withoutNul(q).trim().replace(/\s+/g, " ")
+}
+
+// prisma passes contains operands into ILIKE unescaped, so "%" would match every report
+export function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&")
+}
+
+export function reportTagFilter(tag: string | null | undefined): string {
+  return normalizeTags(withoutNul(tag))[0] ?? ""
 }
 
 export function reportListQuery(userId: string, { q, tag }: ReportFilters = {}): ReportListQuery {
   const query = reportSearchQuery(q)
-  const tagFilter = normalizeTags(String(tag ?? ""))[0]
+  const tagFilter = reportTagFilter(tag)
   const where: Prisma.ReportWhereInput = { userId }
   if (tagFilter) where.tags = { has: tagFilter }
   if (query) {
+    const pattern = escapeLikePattern(query)
     where.OR = [
-      { title: { contains: query, mode: "insensitive" } },
-      { searchText: { contains: query, mode: "insensitive" } },
+      { title: { contains: pattern, mode: "insensitive" } },
+      { searchText: { contains: pattern, mode: "insensitive" } },
       { tags: { has: query.toLowerCase() } },
     ]
   }

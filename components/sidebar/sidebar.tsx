@@ -23,6 +23,7 @@ import {
   FileText,
   Import,
   LayoutDashboard,
+  ScrollText,
   Settings,
   ShoppingBasket,
   Sparkles,
@@ -121,6 +122,15 @@ export function AppSidebar({
                     <Link href="/items">
                       <ShoppingBasket />
                       <span>Items</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItemWithHighlight>
+
+                <SidebarMenuItemWithHighlight href="/reports">
+                  <SidebarMenuButton asChild>
+                    <Link href="/reports">
+                      <ScrollText />
+                      <span>Reports</span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItemWithHighlight>

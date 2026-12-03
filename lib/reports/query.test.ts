@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { isReportId, reportListQuery, reportSearchQuery } from "@/lib/reports/query"
+import { escapeLikePattern, isReportId, reportListQuery, reportSearchQuery } from "@/lib/reports/query"
 
 const USER = "11111111-2222-3333-4444-555555555555"
 
@@ -37,6 +37,43 @@ describe("reportListQuery", () => {
     expect(where.tags).toEqual({ has: "savings" })
     expect(where.OR).toHaveLength(3)
     expect(withSearchText).toBe(true)
+  })
+})
+
+describe("reportListQuery wildcards", () => {
+  it("escapes %, _ and backslash in the contains operands but keeps the plain query for the tag", () => {
+    const { where } = reportListQuery(USER, { q: String.raw`50% off_A\b` })
+    expect(where.OR).toEqual([
+      { title: { contains: String.raw`50\% off\_A\\b`, mode: "insensitive" } },
+      { searchText: { contains: String.raw`50\% off\_A\\b`, mode: "insensitive" } },
+      { tags: { has: String.raw`50% off_a\b` } },
+    ])
+  })
+
+  it("does not turn a lone % into a match-everything search", () => {
+    const { where } = reportListQuery(USER, { q: "%" })
+    expect(where.OR?.[0]).toEqual({ title: { contains: String.raw`\%`, mode: "insensitive" } })
+  })
+})
+
+describe("NUL in filters", () => {
+  it("is stripped from the query and the tag", () => {
+    const { where } = reportListQuery(USER, { q: "pen\0sion", tag: "ta\0x" })
+    expect(where.tags).toEqual({ has: "tax" })
+    expect(where.OR?.[0]).toEqual({ title: { contains: "pension", mode: "insensitive" } })
+    expect(JSON.stringify(where)).not.toContain(String.raw`\u0000`)
+  })
+
+  it("leaves no filter when only NUL was given", () => {
+    expect(reportListQuery(USER, { q: "\0", tag: "\0" })).toEqual({ where: { userId: USER }, withSearchText: false })
+    expect(reportSearchQuery(" a\0b ")).toBe("ab")
+  })
+})
+
+describe("escapeLikePattern", () => {
+  it("escapes only the LIKE metacharacters", () => {
+    expect(escapeLikePattern(String.raw`a%b_c\d`)).toBe(String.raw`a\%b\_c\\d`)
+    expect(escapeLikePattern("plain text")).toBe("plain text")
   })
 })
 
