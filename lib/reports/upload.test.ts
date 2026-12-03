@@ -87,11 +87,12 @@ describe("isValidReportPath", () => {
 
 const OTHER = "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f"
 const OK = { ok: true } as const
+const ON_DISK = { id: ID, fileOnDisk: true }
 
 describe("classifyUpload", () => {
   it("stores a new file", () => {
     expect(classifyUpload(OK, null)).toEqual({ kind: "store" })
-    expect(classifyUpload(OK, null, ID)).toEqual({ kind: "store" })
+    expect(classifyUpload(OK, null, ON_DISK)).toEqual({ kind: "store" })
   })
 
   it("reports a duplicate on upload", () => {
@@ -99,11 +100,19 @@ describe("classifyUpload", () => {
   })
 
   it("treats the report's own current file on replace as unchanged", () => {
-    expect(classifyUpload(OK, { id: ID }, ID)).toEqual({ kind: "unchanged" })
+    expect(classifyUpload(OK, { id: ID }, ON_DISK)).toEqual({ kind: "unchanged" })
+  })
+
+  it("stores the report's own bytes again when its file is missing on disk, so the replace restores it", () => {
+    expect(classifyUpload(OK, { id: ID }, { id: ID, fileOnDisk: false })).toEqual({ kind: "store" })
   })
 
   it("reports a duplicate of another report on replace", () => {
-    expect(classifyUpload(OK, { id: OTHER }, ID)).toEqual({ kind: "duplicate", existingId: OTHER })
+    expect(classifyUpload(OK, { id: OTHER }, ON_DISK)).toEqual({ kind: "duplicate", existingId: OTHER })
+    expect(classifyUpload(OK, { id: OTHER }, { id: ID, fileOnDisk: false })).toEqual({
+      kind: "duplicate",
+      existingId: OTHER,
+    })
   })
 
   it("rejects a failed check before looking at the owner", () => {
@@ -112,7 +121,7 @@ describe("classifyUpload", () => {
       kind: "rejected",
       reason: "Only .html and .htm files can be uploaded",
     })
-    expect(classifyUpload(check, null, ID).kind).toBe("rejected")
+    expect(classifyUpload(check, null, ON_DISK).kind).toBe("rejected")
   })
 })
 

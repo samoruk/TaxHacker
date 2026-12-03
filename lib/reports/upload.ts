@@ -34,11 +34,18 @@ export type UploadClass =
   | { kind: "duplicate"; existingId: string }
   | { kind: "rejected"; reason: string }
 
-// reportId is set on replace, where the report's own current file is "unchanged" rather than a duplicate
-export function classifyUpload(check: ReportUploadCheck, owner: { id: string } | null, reportId?: string): UploadClass {
+export type ReplaceTarget = { id: string; fileOnDisk: boolean }
+
+// replacing is set on replace, where the report's own bytes are "unchanged" only while its file is on disk; a missing
+// file is stored again so the replace restores it
+export function classifyUpload(
+  check: ReportUploadCheck,
+  owner: { id: string } | null,
+  replacing?: ReplaceTarget
+): UploadClass {
   if (!check.ok) return { kind: "rejected", reason: check.reason }
   if (!owner) return { kind: "store" }
-  if (reportId !== undefined && owner.id === reportId) return { kind: "unchanged" }
+  if (replacing && owner.id === replacing.id) return replacing.fileOnDisk ? { kind: "unchanged" } : { kind: "store" }
   return { kind: "duplicate", existingId: owner.id }
 }
 

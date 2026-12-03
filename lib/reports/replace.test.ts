@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { committedAfterError, leftoverError, replacementPath, settleReplace } from "@/lib/reports/replace"
+import {
+  committedAfterError,
+  failedWriteOutcome,
+  isDefiniteRejection,
+  leftoverError,
+  replacementPath,
+  settleReplace,
+} from "@/lib/reports/replace"
 import { isValidReportPath } from "@/lib/reports/upload"
 
 const ID = "3f2a8c1e-9b4d-4e7a-8c21-5d6f7a8b9c0d"
@@ -75,6 +82,43 @@ describe("committedAfterError", () => {
   it("treats a row still on the old file, or a missing row, as not committed", () => {
     expect(committedAfterError({ path: OLD }, NEW)).toBe(false)
     expect(committedAfterError(null, NEW)).toBe(false)
+    expect(committedAfterError(undefined, NEW)).toBe(false)
+  })
+})
+
+describe("isDefiniteRejection", () => {
+  it("accepts the validation and constraint codes that guarantee nothing was written", () => {
+    for (const code of ["P2000", "P2002", "P2003", "P2004", "P2011", "P2025"]) {
+      expect(isDefiniteRejection(code), code).toBe(true)
+    }
+  })
+
+  it("leaves timeouts, transaction errors, write conflicts, unknown codes and non-Prisma errors uncertain", () => {
+    for (const code of [null, "P2024", "P2028", "P2034", "P1001", "P1008", "P2010", "P2027", "P9999"]) {
+      expect(isDefiniteRejection(code), String(code)).toBe(false)
+    }
+  })
+})
+
+describe("failedWriteOutcome", () => {
+  it("settles a rejection code as rejected, whatever the re-read says", () => {
+    expect(failedWriteOutcome("P2002", undefined, NEW)).toBe("rejected")
+    expect(failedWriteOutcome("P2000", null, NEW)).toBe("rejected")
+  })
+
+  it("settles a row that points at the candidate file as committed", () => {
+    expect(failedWriteOutcome(null, { path: NEW }, NEW)).toBe("committed")
+    expect(failedWriteOutcome("P2028", { path: NEW }, NEW)).toBe("committed")
+  })
+
+  it("keeps a negative re-read uncertain, since a commit may not be visible yet", () => {
+    expect(failedWriteOutcome(null, null, NEW)).toBe("uncertain")
+    expect(failedWriteOutcome(null, { path: OLD }, NEW)).toBe("uncertain")
+    expect(failedWriteOutcome("P2024", null, NEW)).toBe("uncertain")
+  })
+
+  it("keeps a failed re-read uncertain", () => {
+    expect(failedWriteOutcome(null, undefined, NEW)).toBe("uncertain")
   })
 })
 

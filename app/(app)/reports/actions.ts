@@ -3,6 +3,7 @@
 import { ActionState } from "@/lib/actions"
 import { getCurrentUser } from "@/lib/auth"
 import {
+  fileExists,
   getDirectorySize,
   getUserReportsDirectory,
   getUserUploadsDirectory,
@@ -12,7 +13,9 @@ import { sha256Hex } from "@/lib/files/hash"
 import { extractSearchText, extractTitle } from "@/lib/reports/html"
 import { resolveReportPath } from "@/lib/reports/paths"
 import {
-  committedAfterError,
+  failedWriteOutcome,
+  FailedWrite,
+  isDefiniteRejection,
   leftoverError,
   replacementPath,
   ReplaceOutcome,
@@ -52,12 +55,35 @@ type IncomingReport = { name: string; check: ReportUploadCheck; bytes: Buffer; h
 type ReplacementFile = { path: string; error?: never } | { path?: never; error: string }
 
 const STORE_FAILED = "Could not store the file"
-const UPLOAD_UNCONFIRMED = "Could not confirm the file was stored, reload the list"
+const UPLOAD_UNCONFIRMED = "Could not confirm the file was stored, reload the list and try again"
 const REPLACE_ATTEMPTS = 3
 const REPLACE_RANDOM_RANGE = 1_000_000
 
 function isUniqueViolation(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002"
+}
+
+function knownErrorCode(error: unknown): string | null {
+  return error instanceof Prisma.PrismaClientKnownRequestError ? error.code : null
+}
+
+// a rejection needs no re-read; otherwise only a row that points at the candidate file settles it
+async function settleFailedWrite(
+  error: unknown,
+  reread: () => Promise<ReportRow | null>,
+  candidatePath: string
+): Promise<{ outcome: FailedWrite; row: ReportRow | null }> {
+  const code = knownErrorCode(error)
+  let row: ReportRow | null | undefined
+  if (!isDefiniteRejection(code)) {
+    try {
+      row = await reread()
+    } catch (readError) {
+      console.error("Failed to check a report after a write error:", readError)
+    }
+  }
+  const outcome = failedWriteOutcome(code, row, candidatePath)
+  return { outcome, row: outcome === "committed" ? (row ?? null) : null }
 }
 
 function reportIdFrom(formData: FormData): string | null {
@@ -172,27 +198,12 @@ async function storeNewReport(
       return { name, status: "rejected", reason: leftoverError(winner ? "Already in Reports" : STORE_FAILED, removed) }
     }
     console.error("Report upload error:", error)
-    return await settleFailedCreate(user, id, name, reportPath, fullPath)
+    const { outcome } = await settleFailedWrite(error, () => getReportUncached(id, user.id), reportPath)
+    if (outcome === "committed") return { name, status: "added", id }
+    // the file stays: the row may still commit and point at it
+    if (outcome === "uncertain") return { name, status: "rejected", reason: UPLOAD_UNCONFIRMED }
+    return { name, status: "rejected", reason: leftoverError(STORE_FAILED, await removeReportFile(fullPath)) }
   }
-}
-
-// the error does not say whether the row was written, so the row decides whether the file stays
-async function settleFailedCreate(
-  user: User,
-  id: string,
-  name: string,
-  reportPath: string,
-  fullPath: string
-): Promise<ReportUploadResult> {
-  let row: ReportRow | null
-  try {
-    row = await getReportUncached(id, user.id)
-  } catch (error) {
-    console.error("Failed to check a report after an upload error:", error)
-    return { name, status: "rejected", reason: UPLOAD_UNCONFIRMED }
-  }
-  if (committedAfterError(row, reportPath)) return { name, status: "added", id }
-  return { name, status: "rejected", reason: leftoverError(STORE_FAILED, await removeReportFile(fullPath)) }
 }
 
 export async function uploadReportsAction(formData: FormData): Promise<ActionState<ReportUploadResult[]>> {
@@ -270,15 +281,17 @@ export async function replaceReportAction(formData: FormData): Promise<ActionSta
 
     const bytes = Buffer.from(await file.arrayBuffer())
     const hash = sha256Hex(bytes)
+    const reportsDirectory = await getUserReportsDirectory(user)
+    const currentFile = resolveReportPath(reportsDirectory, report.path)
+    const fileOnDisk = !!currentFile && (await fileExists(currentFile))
     const owner = await getReportByHash(user.id, hash)
-    const decision = classifyUpload(check, owner, report.id)
+    const decision = classifyUpload(check, owner, { id: report.id, fileOnDisk })
     if (decision.kind === "rejected") return { success: false, error: decision.reason }
     if (decision.kind === "duplicate") {
       return { success: false, error: `This file is already the report "${owner?.title ?? ""}"` }
     }
     if (decision.kind === "unchanged") return { success: true, data: report }
 
-    const reportsDirectory = await getUserReportsDirectory(user)
     const replacement = await createReplacementFile(reportsDirectory, report.id, bytes)
     if (replacement.error !== undefined) return { success: false, error: replacement.error }
     const newPath = replacement.path
@@ -299,15 +312,9 @@ export async function replaceReportAction(formData: FormData): Promise<ActionSta
         outcome = "duplicate"
       } else {
         console.error("Failed to replace report file:", error)
-        // the error does not say whether the conditional update committed, so the row is asked again
-        try {
-          const row = await getReportUncached(report.id, user.id)
-          updated = committedAfterError(row, newPath) ? row : null
-          outcome = updated ? "replaced" : "failed"
-        } catch (readError) {
-          console.error("Failed to check a report after a replace error:", readError)
-          outcome = "unknown"
-        }
+        const settled = await settleFailedWrite(error, () => getReportUncached(report.id, user.id), newPath)
+        updated = settled.row
+        outcome = settled.outcome === "committed" ? "replaced" : settled.outcome === "rejected" ? "failed" : "unknown"
       }
     }
 
