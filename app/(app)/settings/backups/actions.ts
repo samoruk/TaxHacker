@@ -3,7 +3,7 @@
 import { ActionState } from "@/lib/actions"
 import { getCurrentUser } from "@/lib/auth"
 import { prisma } from "@/lib/db"
-import { uploadEntryCandidates } from "@/lib/backups/upload-entries"
+import { restoredFilePath, uploadEntryCandidates } from "@/lib/backups/upload-entries"
 import { getUserReportsDirectory, getUserUploadsDirectory } from "@/lib/files"
 import { sha256Hex } from "@/lib/files/hash"
 import { ItemRebuildResult, rebuildCounters } from "@/lib/items/rebuild"
@@ -109,8 +109,7 @@ export async function restoreBackupAction(
       const userUploadsDirectory = await getUserUploadsDirectory(user)
 
       for (const file of files) {
-        // backups made on windows store paths with backslashes, which never match zip entries on linux
-        const filePathWithoutPrefix = path.normalize(file.path.replace(/\\/g, "/").replace(/^.*\/uploads\//, ""))
+        const filePathWithoutPrefix = restoredFilePath(file.path)
         const zipFile = findUploadEntry(zip, filePathWithoutPrefix)
         if (!zipFile) {
           console.log(`File ${file.path} not found in backup`)

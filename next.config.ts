@@ -9,6 +9,9 @@ const nextConfig: NextConfig = {
     serverActions: {
       bodySizeLimit: "256mb",
     },
+    // the middleware buffers every matched request body and cuts it at 10 MB by default, which broke 20 MB report
+    // uploads and backup restores; it needs the server actions limit
+    middlewareClientMaxBodySize: "256mb",
   },
 }
 

@@ -11,6 +11,11 @@ export function uploadEntryName(
   return platformPath.relative(uploadsDirectory, filePath).split(platformPath.sep).join("/")
 }
 
+// the row keeps "/" whatever the restoring platform, so a database restored on Windows still works on Linux
+export function restoredFilePath(storedPath: string): string {
+  return path.posix.normalize(storedPath.replace(/\\/g, "/").replace(/^.*\/uploads\//, "")).replace(/^\/+/, "")
+}
+
 // older Windows exports wrote names like "data/uploads/\unsorted\a.pdf", so restore tries that spelling second
 export function uploadEntryCandidates(relativePath: string): string[] {
   const posix = path.posix.normalize(relativePath.replace(/\\/g, "/")).replace(/^\/+/, "")
