@@ -8,11 +8,16 @@ import {
   getUserUploadsDirectory,
   isEnoughStorageToUploadFile,
 } from "@/lib/files"
-import { dedupeBatch } from "@/lib/files/dedupe-batch"
 import { sha256Hex } from "@/lib/files/hash"
 import { extractSearchText, extractTitle } from "@/lib/reports/html"
 import { resolveReportPath } from "@/lib/reports/paths"
-import { replacementPath, ReplaceOutcome, settleReplace } from "@/lib/reports/replace"
+import {
+  committedAfterError,
+  leftoverError,
+  replacementPath,
+  ReplaceOutcome,
+  settleReplace,
+} from "@/lib/reports/replace"
 import { normalizeTags } from "@/lib/reports/tags"
 import {
   batchDuplicateResult,
@@ -29,6 +34,7 @@ import {
   deleteReport,
   getReportByHash,
   getReportById,
+  getReportUncached,
   replaceReportFile,
   ReportRow,
   ReportUpdateData,
@@ -41,9 +47,12 @@ import { FileHandle, mkdir, open, unlink, writeFile } from "fs/promises"
 import { revalidatePath } from "next/cache"
 import path from "path"
 
-type IncomingReport = { index: number; file: File; check: ReportUploadCheck; bytes: Buffer; hash: string }
+type IncomingReport = { name: string; check: ReportUploadCheck; bytes: Buffer; hash: string }
+
+type ReplacementFile = { path: string; error?: never } | { path?: never; error: string }
 
 const STORE_FAILED = "Could not store the file"
+const UPLOAD_UNCONFIRMED = "Could not confirm the file was stored, reload the list"
 const REPLACE_ATTEMPTS = 3
 const REPLACE_RANDOM_RANGE = 1_000_000
 
@@ -61,12 +70,21 @@ async function writeReportFile(fullPath: string, bytes: Buffer): Promise<void> {
   await writeFile(fullPath, bytes)
 }
 
+async function readUploadedFile(file: File): Promise<Buffer | null> {
+  try {
+    return Buffer.from(await file.arrayBuffer())
+  } catch (error) {
+    console.error("Failed to read an uploaded report:", error)
+    return null
+  }
+}
+
 // "wx" never opens a file another replace created, so a file this returns is owned by this attempt alone
-async function createReplacementFile(reportsDirectory: string, id: string, bytes: Buffer): Promise<string | null> {
+async function createReplacementFile(reportsDirectory: string, id: string, bytes: Buffer): Promise<ReplacementFile> {
   for (let attempt = 0; attempt < REPLACE_ATTEMPTS; attempt++) {
     const reportPath = replacementPath(id, Date.now(), randomInt(REPLACE_RANDOM_RANGE))
     const fullPath = resolveReportPath(reportsDirectory, reportPath)
-    if (!fullPath) return null
+    if (!fullPath) return { error: STORE_FAILED }
     await mkdir(path.dirname(fullPath), { recursive: true })
     let handle: FileHandle
     try {
@@ -74,29 +92,31 @@ async function createReplacementFile(reportsDirectory: string, id: string, bytes
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "EEXIST") continue
       console.error("Failed to create a report file:", error)
-      return null
+      return { error: STORE_FAILED }
     }
     try {
       await handle.writeFile(bytes)
       await handle.close()
-      return reportPath
+      return { path: reportPath }
     } catch (error) {
       console.error("Failed to write a report file:", error)
       await handle.close().catch(() => undefined)
-      await removeReportFile(fullPath)
-      return null
+      return { error: leftoverError(STORE_FAILED, await removeReportFile(fullPath)) }
     }
   }
-  return null
+  return { error: STORE_FAILED }
 }
 
-// a file that is already gone is what the caller wanted, so only other failures are logged
-async function removeReportFile(fullPath: string | null): Promise<void> {
-  if (!fullPath) return
+// a file that is already gone is what the caller wanted; false only when the file may still be there
+async function removeReportFile(fullPath: string | null): Promise<boolean> {
+  if (!fullPath) return true
   try {
     await unlink(fullPath)
+    return true
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.error("Failed to remove a report file:", error)
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return true
+    console.error("Failed to remove a report file:", error)
+    return false
   }
 }
 
@@ -113,9 +133,8 @@ async function recomputeStorage(user: User): Promise<void> {
 async function storeNewReport(
   user: User,
   reportsDirectory: string,
-  { file, check, bytes, hash }: IncomingReport
+  { name, check, bytes, hash }: IncomingReport
 ): Promise<ReportUploadResult> {
-  const name = file.name
   const owner = await getReportByHash(user.id, hash)
   const decision = classifyUpload(check, owner)
   if (decision.kind === "rejected") return { name, status: "rejected", reason: decision.reason }
@@ -127,7 +146,13 @@ async function storeNewReport(
   if (!fullPath) return { name, status: "rejected", reason: STORE_FAILED }
   try {
     await writeReportFile(fullPath, bytes)
-    const html = bytes.toString("utf8")
+  } catch (error) {
+    console.error("Failed to write a report file:", error)
+    return { name, status: "rejected", reason: leftoverError(STORE_FAILED, await removeReportFile(fullPath)) }
+  }
+
+  const html = bytes.toString("utf8")
+  try {
     await createReport(user.id, {
       id,
       title: extractTitle(html, name),
@@ -139,61 +164,80 @@ async function storeNewReport(
     })
     return { name, status: "added", id }
   } catch (error) {
-    await removeReportFile(fullPath)
     if (isUniqueViolation(error)) {
+      const removed = await removeReportFile(fullPath)
       // a concurrent upload of the same bytes won the unique (user, hash) index
       const winner = await getReportByHash(user.id, hash)
-      if (winner) return { name, status: "duplicate", existingId: winner.id }
+      if (winner && removed) return { name, status: "duplicate", existingId: winner.id }
+      return { name, status: "rejected", reason: leftoverError(winner ? "Already in Reports" : STORE_FAILED, removed) }
     }
     console.error("Report upload error:", error)
-    return { name, status: "rejected", reason: STORE_FAILED }
+    return await settleFailedCreate(user, id, name, reportPath, fullPath)
   }
+}
+
+// the error does not say whether the row was written, so the row decides whether the file stays
+async function settleFailedCreate(
+  user: User,
+  id: string,
+  name: string,
+  reportPath: string,
+  fullPath: string
+): Promise<ReportUploadResult> {
+  let row: ReportRow | null
+  try {
+    row = await getReportUncached(id, user.id)
+  } catch (error) {
+    console.error("Failed to check a report after an upload error:", error)
+    return { name, status: "rejected", reason: UPLOAD_UNCONFIRMED }
+  }
+  if (committedAfterError(row, reportPath)) return { name, status: "added", id }
+  return { name, status: "rejected", reason: leftoverError(STORE_FAILED, await removeReportFile(fullPath)) }
 }
 
 export async function uploadReportsAction(formData: FormData): Promise<ActionState<ReportUploadResult[]>> {
   try {
     const user = await getCurrentUser()
     const reportsDirectory = await getUserReportsDirectory(user)
-    const entries = formData.getAll("files")
-    const results: (ReportUploadResult | null)[] = entries.map(() => null)
-
-    const incoming: IncomingReport[] = []
-    for (const [index, entry] of entries.entries()) {
-      if (!(entry instanceof File)) {
-        results[index] = { name: "unknown", status: "rejected", reason: "Invalid file" }
-        continue
-      }
-      const check = checkReportUpload({ name: entry.name, size: entry.size })
-      if (!check.ok) {
-        results[index] = { name: entry.name, status: "rejected", reason: check.reason }
-        continue
-      }
-      const bytes = Buffer.from(await entry.arrayBuffer())
-      incoming.push({ index, file: entry, check, bytes, hash: sha256Hex(bytes) })
-    }
-
-    const { unique, duplicates } = dedupeBatch(incoming)
+    const results: ReportUploadResult[] = []
+    // later copies of the same bytes share the first copy's result, so no file's bytes outlive its own turn
+    const resultByHash = new Map<string, ReportUploadResult>()
     let storageUsed = user.storageUsed
     let added = 0
+
     // one at a time, so the storage check sees what the earlier files of the batch took
-    for (const item of unique) {
-      if (!isEnoughStorageToUploadFile({ ...user, storageUsed }, item.bytes.length)) {
-        results[item.index] = { name: item.file.name, status: "rejected", reason: "Insufficient storage for this file" }
+    for (const entry of formData.getAll("files")) {
+      if (!(entry instanceof File)) {
+        results.push({ name: "unknown", status: "rejected", reason: "Invalid file" })
         continue
       }
-      const result = await storeNewReport(user, reportsDirectory, item)
+      const name = entry.name
+      const check = checkReportUpload({ name, size: entry.size })
+      if (!check.ok) {
+        results.push({ name, status: "rejected", reason: check.reason })
+        continue
+      }
+      const bytes = await readUploadedFile(entry)
+      if (!bytes) {
+        results.push({ name, status: "rejected", reason: "Could not read the file" })
+        continue
+      }
+      const hash = sha256Hex(bytes)
+      const first = resultByHash.get(hash)
+      if (first) {
+        results.push(batchDuplicateResult(name, first))
+        continue
+      }
+
+      const result: ReportUploadResult = isEnoughStorageToUploadFile({ ...user, storageUsed }, bytes.length)
+        ? await storeNewReport(user, reportsDirectory, { name, check, bytes, hash })
+        : { name, status: "rejected", reason: "Insufficient storage for this file" }
       if (result.status === "added") {
-        storageUsed += item.bytes.length
+        storageUsed += bytes.length
         added++
       }
-      results[item.index] = result
-    }
-
-    for (const { file: duplicate, duplicateOf } of duplicates) {
-      const first = results[duplicateOf.index]
-      results[duplicate.index] = first
-        ? batchDuplicateResult(duplicate.file.name, first)
-        : { name: duplicate.file.name, status: "rejected", reason: STORE_FAILED }
+      resultByHash.set(hash, result)
+      results.push(result)
     }
 
     if (added) {
@@ -201,8 +245,7 @@ export async function uploadReportsAction(formData: FormData): Promise<ActionSta
       revalidatePath("/reports", "layout")
     }
 
-    const data = results.filter((result): result is ReportUploadResult => result !== null)
-    return { ...reportUploadOutcome(data), data }
+    return { ...reportUploadOutcome(results), data: results }
   } catch (error) {
     console.error("Report upload error:", error)
     return { success: false, error: "Report upload failed" }
@@ -236,8 +279,9 @@ export async function replaceReportAction(formData: FormData): Promise<ActionSta
     if (decision.kind === "unchanged") return { success: true, data: report }
 
     const reportsDirectory = await getUserReportsDirectory(user)
-    const newPath = await createReplacementFile(reportsDirectory, report.id, bytes)
-    if (!newPath) return { success: false, error: STORE_FAILED }
+    const replacement = await createReplacementFile(reportsDirectory, report.id, bytes)
+    if (replacement.error !== undefined) return { success: false, error: replacement.error }
+    const newPath = replacement.path
 
     let updated: ReportRow | null = null
     let outcome: ReplaceOutcome
@@ -251,13 +295,28 @@ export async function replaceReportAction(formData: FormData): Promise<ActionSta
       })
       outcome = updated ? "replaced" : "stale"
     } catch (error) {
-      outcome = isUniqueViolation(error) ? "duplicate" : "failed"
-      if (outcome === "failed") console.error("Failed to replace report file:", error)
+      if (isUniqueViolation(error)) {
+        outcome = "duplicate"
+      } else {
+        console.error("Failed to replace report file:", error)
+        // the error does not say whether the conditional update committed, so the row is asked again
+        try {
+          const row = await getReportUncached(report.id, user.id)
+          updated = committedAfterError(row, newPath) ? row : null
+          outcome = updated ? "replaced" : "failed"
+        } catch (readError) {
+          console.error("Failed to check a report after a replace error:", readError)
+          outcome = "unknown"
+        }
+      }
     }
 
     const settlement = settleReplace(outcome, { oldPath: report.path, newPath })
-    await removeReportFile(resolveReportPath(reportsDirectory, settlement.remove))
-    if (!updated || settlement.error) return { success: false, error: settlement.error }
+    const removed = await removeReportFile(resolveReportPath(reportsDirectory, settlement.remove))
+    if (!updated || settlement.error) {
+      const error = settlement.error ?? "Failed to replace the report file"
+      return { success: false, error: settlement.remove === newPath ? leftoverError(error, removed) : error }
+    }
 
     await recomputeStorage(user)
     revalidatePath("/reports", "layout")

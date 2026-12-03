@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { replacementPath, settleReplace } from "@/lib/reports/replace"
+import { committedAfterError, leftoverError, replacementPath, settleReplace } from "@/lib/reports/replace"
 import { isValidReportPath } from "@/lib/reports/upload"
 
 const ID = "3f2a8c1e-9b4d-4e7a-8c21-5d6f7a8b9c0d"
@@ -56,5 +56,36 @@ describe("settleReplace", () => {
       remove: NEW,
       error: "Failed to replace the report file",
     })
+  })
+})
+
+describe("settleReplace after an unconfirmed update", () => {
+  it("keeps both files when nobody can tell which one the row points at", () => {
+    const settlement = settleReplace("unknown", { oldPath: OLD, newPath: NEW })
+    expect(settlement.remove).toBeNull()
+    expect(settlement.error).toMatch(/could not confirm/i)
+  })
+})
+
+describe("committedAfterError", () => {
+  it("treats a row that points at the new file as committed", () => {
+    expect(committedAfterError({ path: NEW }, NEW)).toBe(true)
+  })
+
+  it("treats a row still on the old file, or a missing row, as not committed", () => {
+    expect(committedAfterError({ path: OLD }, NEW)).toBe(false)
+    expect(committedAfterError(null, NEW)).toBe(false)
+  })
+})
+
+describe("leftoverError", () => {
+  it("keeps the error as it is when the new file was removed", () => {
+    expect(leftoverError("Failed to replace the report file", true)).toBe("Failed to replace the report file")
+  })
+
+  it("tells the user about a new file that could not be removed", () => {
+    expect(leftoverError("Failed to replace the report file", false)).toBe(
+      "Failed to replace the report file; a leftover copy of the file could not be removed"
+    )
   })
 })

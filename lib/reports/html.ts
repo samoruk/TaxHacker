@@ -50,10 +50,12 @@ const CLOSE_TAGS: Record<ClosableElement, RegExp> = {
 }
 
 const TAG_NAME = /[a-z][^\s/>]*/iy
+const TAG_PLAIN = /[^=>]*/y
+const VALUE_GAP = /[\t\n\f\r ]*/y
+const UNQUOTED_VALUE = /[^\t\n\f\r >]*/y
 
-// text is decoded in windows so a capped result stops reading early; the lookback keeps an entity in one window
+// text is decoded in windows so a capped result stops reading early
 const TEXT_WINDOW = 8192
-const ENTITY_LOOKBACK = 64
 
 function codePointText(codePoint: number): string | null {
   if (!Number.isInteger(codePoint) || codePoint <= 0 || codePoint > 0x10ffff) return null
@@ -85,6 +87,29 @@ export function capText(text: string, max: number): string {
   return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut
 }
 
+function isReferenceChar(code: number): boolean {
+  return (
+    (code >= 0x30 && code <= 0x39) || (code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a) || code === 0x23
+  )
+}
+
+// a window never cuts a character reference: it ends before the "&", or past the reference when the window starts
+// with it (leading zeros make one longer than any window); the walk back stays inside the window, the walk on is
+// text this window then decodes, so the scan stays linear
+function windowEnd(source: string, from: number, end: number): number {
+  const to = Math.min(end, from + TEXT_WINDOW)
+  if (to === end) return end
+  const next = source.charCodeAt(to)
+  if (!isReferenceChar(next) && next !== 0x3b) return to
+  let amp = to - 1
+  while (amp >= from && isReferenceChar(source.charCodeAt(amp))) amp--
+  if (amp < from || source.charCodeAt(amp) !== 0x26) return to
+  if (amp > from) return amp
+  let past = to
+  while (past < end && isReferenceChar(source.charCodeAt(past))) past++
+  return past < end && source.charCodeAt(past) === 0x3b ? past + 1 : past
+}
+
 class TextSink {
   private readonly parts: string[] = []
   private length = 0
@@ -103,13 +128,7 @@ class TextSink {
   append(source: string, start: number, end: number): void {
     let from = start
     while (from < end && !this.full) {
-      let to = Math.min(end, from + TEXT_WINDOW)
-      if (to < end) {
-        const tailStart = Math.max(from + 1, to - ENTITY_LOOKBACK)
-        const tail = source.slice(tailStart, to)
-        const amp = tail.lastIndexOf("&")
-        if (amp !== -1 && !tail.includes(";", amp)) to = tailStart + amp
-      }
+      const to = windowEnd(source, from, end)
       this.words(decodeEntities(source.slice(from, to)))
       from = to
     }
@@ -141,8 +160,33 @@ function findCloseTag(html: string, name: ClosableElement, from: number): { star
   pattern.lastIndex = from
   const match = pattern.exec(html)
   if (!match) return null
-  const gt = html.indexOf(">", match.index + match[0].length)
+  const gt = findTagEnd(html, match.index + match[0].length)
   return { start: match.index, end: gt === -1 ? html.length : gt + 1 }
+}
+
+// quotes open a value only right after "=", as in the HTML tokenizer, so data-label="a > b" does not end the tag
+function findTagEnd(html: string, from: number): number {
+  let pos = from
+  for (;;) {
+    TAG_PLAIN.lastIndex = pos
+    TAG_PLAIN.exec(html)
+    pos = TAG_PLAIN.lastIndex
+    if (pos >= html.length) return -1
+    if (html.charCodeAt(pos) === 0x3e) return pos
+    VALUE_GAP.lastIndex = pos + 1
+    VALUE_GAP.exec(html)
+    pos = VALUE_GAP.lastIndex
+    const quote = html[pos]
+    if (quote === '"' || quote === "'") {
+      const close = html.indexOf(quote, pos + 1)
+      if (close === -1) return -1
+      pos = close + 1
+    } else {
+      UNQUOTED_VALUE.lastIndex = pos
+      UNQUOTED_VALUE.exec(html)
+      pos = UNQUOTED_VALUE.lastIndex
+    }
+  }
 }
 
 function isTagStart(html: string, lt: number): boolean {
@@ -180,12 +224,14 @@ function scanHtml(html: string, handlers: ScanHandlers): void {
       continue
     }
 
-    // an unterminated tag runs to the end of the input, as in the HTML parser
-    const gt = html.indexOf(">", lt + 1)
-    if (gt === -1) return
     const closing = html.charCodeAt(lt + 1) === 0x2f
     TAG_NAME.lastIndex = lt + (closing ? 2 : 1)
-    const name = TAG_NAME.exec(html)?.[0].toLowerCase() ?? ""
+    const nameMatch = TAG_NAME.exec(html)
+    const name = nameMatch?.[0].toLowerCase() ?? ""
+    // doctype, bogus comments and other non-element markup end at the first ">" whatever the quotes
+    const gt = nameMatch ? findTagEnd(html, TAG_NAME.lastIndex) : html.indexOf(">", lt + 1)
+    // an unterminated tag runs to the end of the input, as in the HTML parser
+    if (gt === -1) return
     pos = search = gt + 1
 
     if (name === "template") {

@@ -44,6 +44,10 @@ describe("extractTitle", () => {
     expect(extractTitle(`${html}<title>Real</title>`, "a.html")).toBe("Real")
   })
 
+  it("reads a title whose tag holds a > in an attribute", () => {
+    expect(extractTitle('<title data-x="a > b">Real</title>', "a.html")).toBe("Real")
+  })
+
   it("reads an unclosed title to the end of the input", () => {
     expect(extractTitle("<title>Open  &amp; ended\n", "a.html")).toBe("Open & ended")
   })
@@ -131,6 +135,45 @@ describe("extractSearchText", () => {
     }
   })
 
+  it("decodes a zero-padded numeric reference that crosses a decoding window like decodeEntities", () => {
+    for (const zeros of [100, 9000, 20_000]) {
+      const reference = `&#${"0".repeat(zeros)}65;`
+      expect(decodeEntities(reference)).toBe("A")
+      for (const pad of [10, 8100, 8150, 8191, 8192]) {
+        const text = extractSearchText(`${"x".repeat(pad)} ${reference} y`)
+        expect(text.endsWith(" A y"), `${zeros}/${pad}`).toBe(true)
+      }
+    }
+    expect(extractSearchText(`${"x".repeat(8180)} &#x${"0".repeat(50)}41; y`).endsWith(" A y")).toBe(true)
+  })
+
+  it("does not decode a reference split by markup or broken off by another character", () => {
+    expect(extractSearchText(`${"x".repeat(8190)} &am<b></b>p; &amp y`).endsWith(" &am p; &amp y")).toBe(true)
+  })
+
+  it("keeps a > inside a quoted attribute value in the tag", () => {
+    expect(extractSearchText('<div data-label="a > b">shown</div>')).toBe("shown")
+    expect(extractSearchText("<div title = 'x > y' class=z>shown</div>")).toBe("shown")
+    expect(extractSearchText('<td data-x="1" data-y="2 > 1">cell</td><p a="">next</p>')).toBe("cell next")
+  })
+
+  it("treats quotes outside an attribute value as ordinary characters", () => {
+    expect(extractSearchText('<p a"b>text</p>')).toBe("text")
+    expect(extractSearchText('<p a=x"y>text"</p>')).toBe('text"')
+  })
+
+  it("ends a raw text element at a closing tag whose attribute holds a >", () => {
+    expect(extractSearchText('<script>x</script data-a=">">shown')).toBe("shown")
+  })
+
+  it("ends a doctype or bogus comment at the first > whatever the quotes", () => {
+    expect(extractSearchText('<!DOCTYPE html PUBLIC "a>b">c')).toBe('b">c')
+  })
+
+  it("drops a tag whose quoted value never closes to the end of the input", () => {
+    expect(extractSearchText('<p>kept</p><a title="x>never')).toBe("kept")
+  })
+
   it("fills the cap from text with a lot of whitespace", () => {
     const text = extractSearchText("a \n\t ".repeat(REPORT_SEARCH_TEXT_MAX_LENGTH))
     expect(text).toHaveLength(REPORT_SEARCH_TEXT_MAX_LENGTH)
@@ -173,6 +216,22 @@ describe("pathological input", () => {
       expect(result).toBe("before")
       expect(ms).toBeLessThan(2000)
       expect(extractTitle(html, "fallback.html")).toBe("fallback")
+    }
+  })
+
+  it("handles huge zero-padded or never-ending references in linear time", () => {
+    for (const html of [`&#${"0".repeat(5_000_000)}65;`, `x &${"a".repeat(5_000_000)}`, "&#0".repeat(2_000_000)]) {
+      const { result, ms } = timed(() => extractSearchText(html))
+      expect(result.length).toBeLessThanOrEqual(REPORT_SEARCH_TEXT_MAX_LENGTH)
+      expect(ms).toBeLessThan(2000)
+    }
+  })
+
+  it("handles many unclosed or crossing attribute quotes in linear time", () => {
+    for (const html of ['<a b="'.repeat(500_000), '<a b="c>'.repeat(500_000), "<a b=c ".repeat(500_000)]) {
+      const { ms } = timed(() => extractSearchText(html))
+      expect(ms).toBeLessThan(2000)
+      expect(timed(() => extractTitle(`<title>${html}`, "a.html")).ms).toBeLessThan(2000)
     }
   })
 

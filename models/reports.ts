@@ -39,6 +39,12 @@ export const getReportById = cache(async (id: string, userId: string): Promise<R
   return await prisma.report.findFirst({ where: { id, userId }, omit: { searchText: true } })
 })
 
+// not cached: it checks the row again after a write in the same request whose outcome is unknown
+export const getReportUncached = async (id: string, userId: string): Promise<ReportRow | null> => {
+  if (!isReportId(id)) return null
+  return await prisma.report.findFirst({ where: { id, userId }, omit: { searchText: true } })
+}
+
 export const getReportByHash = async (userId: string, contentHash: string): Promise<ReportHashOwner | null> => {
   return await prisma.report.findUnique({
     where: { userId_contentHash: { userId, contentHash } },
