@@ -16,6 +16,9 @@ export function ReportsSearch({ q, tag, tags }: { q: string; tag: string; tags: 
   const [value, setValue] = useState(q)
   const [isPending, startTransition] = useTransition()
   const requested = useRef(q)
+  // the tag last asked for, so a search typed before the tag's page arrives does not restore the old tag
+  const requestedTag = useRef(tag)
+  const pendingSearch = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // a query that changed elsewhere (a tag link in a row, back button) replaces the text, one this box asked for does not
   useEffect(() => {
@@ -25,19 +28,30 @@ export function ReportsSearch({ q, tag, tags }: { q: string; tag: string; tags: 
   }, [q])
 
   useEffect(() => {
+    requestedTag.current = tag
+  }, [tag])
+
+  useEffect(() => {
     // compared normalised, since the server answers with the collapsed query and would otherwise loop
     const next = reportSearchQuery(value)
     if (next === q) return
     const timer = setTimeout(() => {
+      pendingSearch.current = null
       requested.current = next
-      startTransition(() => router.replace(reportsListHref({ q: next, tag }), { scroll: false }))
+      const href = reportsListHref({ q: next, tag: requestedTag.current })
+      startTransition(() => router.replace(href, { scroll: false }))
     }, SEARCH_DEBOUNCE_MS)
+    pendingSearch.current = timer
     return () => clearTimeout(timer)
-  }, [value, q, tag, router])
+  }, [value, q, router])
 
   const toggleTag = (chip: string): void => {
+    // the typed query travels with the tag, so the pending search has nothing left to do
+    if (pendingSearch.current) clearTimeout(pendingSearch.current)
+    pendingSearch.current = null
     requested.current = reportSearchQuery(value)
-    const href = reportsListHref({ q: requested.current, tag: chip === tag ? "" : chip })
+    requestedTag.current = chip === requestedTag.current ? "" : chip
+    const href = reportsListHref({ q: requested.current, tag: requestedTag.current })
     startTransition(() => router.replace(href, { scroll: false }))
   }
 

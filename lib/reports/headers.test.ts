@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest"
-import { REPORT_SANDBOX, reportDownloadHeaders, reportViewHeaders } from "@/lib/reports/headers"
+import {
+  REPORT_FILENAME_MAX_CHARS,
+  REPORT_SANDBOX,
+  reportDownloadHeaders,
+  reportViewHeaders,
+} from "@/lib/reports/headers"
 
 const disposition = (filename: string) => reportDownloadHeaders(filename)["Content-Disposition"]
 
@@ -64,6 +69,35 @@ describe("reportDownloadHeaders", () => {
 
   it("encodes the characters RFC 5987 leaves out of attr-char", () => {
     expect(disposition("it's (final)*.html")).toContain(`filename*=UTF-8''it%27s%20%28final%29%2A.html`)
+  })
+
+  it("strips quotes and backslashes that only appear after NFKD", () => {
+    const value = disposition("＂hi＂＼x.html")
+    expect(value).toContain(`filename="hix.html"`)
+    expect(value).toContain(`filename*=UTF-8''%EF%BC%82hi%EF%BC%82%EF%BC%BCx.html`)
+  })
+
+  it("keeps percent-triplets out of the fallback", () => {
+    const value = disposition("50%25 off %zz.html")
+    expect(value).toContain(`filename="50_25 off %zz.html"`)
+    expect(value).toContain(`filename*=UTF-8''50%2525%20off%20%25zz.html`)
+  })
+
+  it("bounds a long filename in both forms and keeps the extension", () => {
+    const value = disposition(`${"a".repeat(2000)}.html`)
+    const fallback = /filename="([^"]*)"/.exec(value)?.[1] ?? ""
+    const encoded = /filename\*=UTF-8''(.*)$/.exec(value)?.[1] ?? ""
+    expect(fallback).toHaveLength(REPORT_FILENAME_MAX_CHARS)
+    expect(fallback.endsWith("a.html")).toBe(true)
+    expect(encoded).toBe(fallback)
+    expect(value.length).toBeLessThan(300)
+  })
+
+  it("never cuts a surrogate pair when bounding", () => {
+    const value = disposition(`${"\u{1F600}".repeat(2000)}.html`)
+    const encoded = /filename\*=UTF-8''(.*)$/.exec(value)?.[1] ?? ""
+    expect(decodeURIComponent(encoded)).toBe(`${"\u{1F600}".repeat(REPORT_FILENAME_MAX_CHARS - 5)}.html`)
+    expect(value.length).toBeLessThan(1500)
   })
 
   it("falls back to report.html when nothing usable is left", () => {

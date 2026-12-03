@@ -1,7 +1,10 @@
 // never allow-same-origin: the report must run in an opaque origin, also when opened in its own tab
 export const REPORT_SANDBOX = "allow-scripts allow-popups allow-forms allow-modals allow-downloads"
 
+export const REPORT_FILENAME_MAX_CHARS = 100
+
 const FALLBACK_FILENAME = "report.html"
+const EXTENSION_MAX_CHARS = 10
 
 function baseHeaders(): Record<string, string> {
   return {
@@ -21,13 +24,32 @@ function cleanFilename(filename: string): string {
   return filename.replace(/[\u0000-\u001f\u007f-\u009f"\\]/g, "").trim()
 }
 
+// cut by code points, so a surrogate pair is never split and the UTF-8 form stays valid
+function boundFilename(name: string): string {
+  const chars = Array.from(name)
+  if (chars.length <= REPORT_FILENAME_MAX_CHARS) return name
+  const dot = name.lastIndexOf(".")
+  const extension = dot > 0 ? Array.from(name.slice(dot)) : []
+  const kept = extension.length > 1 && extension.length <= EXTENSION_MAX_CHARS ? extension : []
+  return (
+    chars
+      .slice(0, REPORT_FILENAME_MAX_CHARS - kept.length)
+      .join("")
+      .trimEnd() + kept.join("")
+  )
+}
+
 function asciiFilename(filename: string): string {
   const ascii = filename
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^\x20-\x7e]+/g, "_")
+    // NFKD turns fullwidth quotes and backslashes into ASCII ones, so they are stripped only after it
+    .replace(/["\\]/g, "")
+    // some browsers percent-decode the plain filename parameter
+    .replace(/%(?=[0-9a-fA-F]{2})/g, "_")
     .trim()
-  return ascii || FALLBACK_FILENAME
+  return boundFilename(ascii) || FALLBACK_FILENAME
 }
 
 // attr-char of RFC 5987 excludes ' ( ) * which encodeURIComponent leaves as they are
@@ -36,7 +58,7 @@ function encodeRfc5987(value: string): string {
 }
 
 export function reportDownloadHeaders(filename: string): Record<string, string> {
-  const name = cleanFilename(String(filename ?? "")) || FALLBACK_FILENAME
+  const name = boundFilename(cleanFilename(String(filename ?? ""))) || FALLBACK_FILENAME
   return {
     ...baseHeaders(),
     "Content-Disposition": `attachment; filename="${asciiFilename(name)}"; filename*=UTF-8''${encodeRfc5987(name)}`,

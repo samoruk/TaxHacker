@@ -19,6 +19,13 @@ export default function ScreenDropArea({ children }: { children: React.ReactNode
   // reports have their own drop zone; propagation is left alone there so its React handlers still see the drop
   const isReportsPage = /^\/reports(\/|$)/.test(usePathname() ?? "")
 
+  // a drag that started on another page must not leave the overlay or a stale counter behind on /reports
+  useEffect(() => {
+    if (!isReportsPage) return
+    dragCounter.current = 0
+    setIsDragging(false)
+  }, [isReportsPage])
+
   const handleDragEnter = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault()
     if (isReportsPage) return
@@ -130,7 +137,7 @@ export default function ScreenDropArea({ children }: { children: React.ReactNode
     <div className="relative min-h-screen w-full">
       {children}
 
-      {isDragging && (
+      {isDragging && !isReportsPage && (
         <div
           className="fixed inset-0 bg-opacity-20 backdrop-blur-sm z-50 flex items-center justify-center"
           onDragEnter={handleDragEnter}
