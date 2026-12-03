@@ -346,14 +346,19 @@
 - [x] full gate: `npm test`, `npm run typecheck:test`, `npm run lint`, `npm run build`
 
 ### Task 9: Update documentation
-- [ ] README.md: Reports section in the feature list
-- [ ] CLAUDE.md: note that uploaded HTML is only ever served with the sandbox CSP
-- [ ] `deploy/box/README.md`: mention reports live under `data/uploads/<email>/reports/`
-- [ ] ➕ (Codex review of 1c98bac, MINOR) restore: bound decompressed size per report entry (20 MB) and overall
+- [x] README.md: Reports section in the feature list
+- [x] CLAUDE.md: note that uploaded HTML is only ever served with the sandbox CSP
+- [x] `deploy/box/README.md`: mention reports live under `data/uploads/<email>/reports/`
+- [x] ➕ (Codex review of 1c98bac, MINOR) restore: bound decompressed size per report entry (20 MB) and overall
       before writing report files
-- [ ] ➕ (Codex review of 1c98bac, MINOR) restore: report text fields (title, filename) keep their raw archived
+- [x] ➕ (Codex review of 1c98bac, MINOR) restore: report text fields (title, filename) keep their raw archived
       strings (`"00123"` stays `"00123"`, a literal `"null"` title stays), typed fields normalized explicitly
-- [ ] ➕ (Codex review of e01e6da/1c98bac) initial upload creates its file exclusively (`wx`), like replace
+- [x] ➕ (Codex review of e01e6da/1c98bac) initial upload creates its file exclusively (`wx`), like replace
+- [x] ➕ (Codex review of 1c98bac, MAJOR, e5b407a) files.json restore needs a real descendant path and refuses the
+      `reports/` subtree; File preview/download send `nosniff` and the report sandbox CSP for anything that is not a
+      raster image or PDF; restored report rows start with a placeholder hash and claim the real one only after the
+      exclusive write ("Reports not restored" counter); the export lists files over 64 MB in `omittedFiles` and the
+      restore warns that the backup is partial
 
 ### Task 10: [Final] Deploy to the CachyOS box
 - [ ] move this plan to `docs/plans/completed/` and commit on `me-mods`

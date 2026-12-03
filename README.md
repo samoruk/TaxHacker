@@ -123,6 +123,15 @@ Once all documents have been uploaded and analyzed, you can view, filter and exp
 
 ![Self-hosting](docs/screenshots/exported_archive.png)
 
+### `7` Reports library for HTML recommendations
+
+**Reports** in the sidebar keeps single-page HTML reports made elsewhere (AI write-ups, advisor exports) in one place.
+
+- upload one or several `.html` files (up to 20 MB each); the same file twice is refused with a link to the copy you have
+- find them by full-text search over the page text and by tags; rename, tag, replace the file, download or delete
+- a report opens full width in a sandboxed frame (or its own tab): its scripts and charts run, but never with access to the app
+- reports are part of Settings → Backups and restore with their files
+
 ## 🛳 Deploying or Self-hosting
 
 TaxHacker can be self-hosted on your own infrastructure for complete control over your data and application environment. We provide a [Docker image](./Dockerfile) and [Docker Compose](./docker-compose.yml) files that makes setting up TaxHacker simple:

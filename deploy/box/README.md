@@ -22,6 +22,9 @@
 Kept: the last 30 days plus the first backup of each of the last 12 months. Images are stored once per
 image id under `~/taxhacker-backups/images/` and hardlinked into each day.
 
+Reports (Reports in the sidebar) live under `data/uploads/<email>/reports/`, so `data/` and the app export
+cover them.
+
 Logs: `journalctl --user -u taxhacker-backup`. Run now: `systemctl --user start taxhacker-backup`.
 
 ## Restore
