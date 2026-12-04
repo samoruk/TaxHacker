@@ -202,7 +202,7 @@ export function rebuildCounters(result: ItemRebuildResult): Record<string, numbe
     "Item rows created": result.itemsCreated,
     "Item rows given a product name or pack": result.itemsFilled,
     "Files hashed": result.filesHashed,
-    "Files with the same bytes as another file (left unhashed)": result.duplicateFiles.length,
+    "Duplicate uploads of another file (left unhashed)": result.duplicateFiles.length,
     "Files missing on disk": result.unreadableFiles,
   }
 }

@@ -65,7 +65,7 @@ export default function BackupSettingsPage() {
             </ul>
             {rebuildState.data.duplicateFiles.length > 0 && (
               <div>
-                <p className="font-semibold">Files with the same bytes as another file:</p>
+                <p className="font-semibold">Duplicate uploads of another file:</p>
                 <ul className="list-disc list-inside">
                   {rebuildState.data.duplicateFiles.map((file) => (
                     <li key={file.id}>

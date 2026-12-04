@@ -336,5 +336,6 @@ describe("rebuildCounters", () => {
       duplicateFiles: [{ id: "b", filename: "b.jpg", sameAs: "a", sameAsFilename: "a.jpg", heldBefore: false }],
     })
     expect(Object.values(counters)).toEqual([2, 5, 3, 4, 1, 1])
+    expect(counters).toHaveProperty(["Duplicate uploads of another file (left unhashed)"], 1)
   })
 })
