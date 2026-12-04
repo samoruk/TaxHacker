@@ -312,10 +312,11 @@
 - Create: `lib/insights/spend.ts`
 - Create: `lib/insights/spend.test.ts`
 
-- [ ] `spendByMonth`, `spendBySubCategory`, `spendByStore`, `basketStats`, `priceChanges` and a `monthRange(from, to)` parser per Technical Details
-- [ ] write tests: Auckland month boundary (UTC evening on the last day), income rows left out, other currency kept out of totals, discount lines netted into `discount`, `not itemised` makes sub-category buckets sum to receipt totals (including a receipt over its total), null `issuedAt` skipped, store grouping via `storeGroups`, price change needs two different days, median and top movers
-- [ ] write tests: `monthRange` with bad input falls back to all months
-- [ ] run tests - must pass before task 11
+- [x] `spendByMonth`, `spendBySubCategory`, `spendByStore`, `basketStats`, `priceChanges` and a `monthRange(from, to)` parser per Technical Details
+- [x] ➕ `inMonthRange(rows, range)` filter for the page; every function takes the default currency code
+- [x] write tests: Auckland month boundary (UTC evening on the last day), income rows left out, other currency kept out of totals, discount lines netted into `discount`, `not itemised` makes sub-category buckets sum to receipt totals (including a receipt over its total), null `issuedAt` skipped, store grouping via `storeGroups`, price change needs two different days, median and top movers
+- [x] write tests: `monthRange` with bad input falls back to all months
+- [x] run tests - must pass before task 11
 
 ### Task 11: Insights page and dashboard card
 
