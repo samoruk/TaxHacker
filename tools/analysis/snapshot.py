@@ -154,6 +154,88 @@ create index items_product on items (product_key);
 create index transactions_day on transactions (day);
 """
 
+# sqlite's default trim strips only spaces, JS trim() strips more
+TRIM_CHARS = "char(32, 9, 10, 11, 12, 13, 160)"
+
+# spend.ts counted(): currency compared after null to empty, trim and uppercase on both sides
+COUNTED = f"""
+  select t.id, t.day, substr(t.day, 1, 7) as month, t.issued_at, t.merchant, t.merchant_key, t.category,
+    t.total_cents
+  from transactions t cross join snapshot s
+  where t.type = 'expense' and t.total_cents is not null and t.day is not null
+    and upper(trim(coalesce(t.currency, ''), {TRIM_CHARS})) = upper(trim(coalesce(s.currency, ''), {TRIM_CHARS}))
+"""
+
+VIEWS = f"""
+create view spend_monthly as
+with counted as ({COUNTED})
+select month, category, sum(total_cents) / 100.0 as amount, count(*) as receipts
+from counted
+group by month, category;
+
+create view spend_by_merchant as
+with counted as ({COUNTED}),
+named as (
+  select *, first_value(trim(coalesce(merchant, ''), {TRIM_CHARS}))
+    over (partition by merchant_key order by issued_at desc, id desc) as spelling
+  from counted
+)
+select spelling as merchant, month, sum(total_cents) / 100.0 as amount, count(*) as receipts
+from named
+group by merchant_key, spelling, month;
+
+-- each item and each receipt's remainder is one row before grouping, so a 3-item receipt never counts its total 3 times
+create view spend_by_subcategory as
+with counted as ({COUNTED}),
+buckets as (
+  select c.month, case when i.total_cents < 0 then 'discount' else i.sub_category_norm end as sub_category,
+    i.total_cents as cents
+  from counted c join items i on i.transaction_id = c.id
+  where i.total_cents is not null
+  union all
+  select c.month, 'not itemised',
+    c.total_cents - coalesce((select sum(i.total_cents) from items i where i.transaction_id = c.id), 0)
+  from counted c
+)
+select month, sub_category, sum(cents) / 100.0 as amount
+from buckets
+group by month, sub_category
+having sum(cents) <> 0;
+
+-- priceChanges() does not require the parent receipt's total, only an expense, a date and the currency
+create view price_history as
+with purchases as (
+  select i.id as item_id, i.transaction_id, i.product_key,
+    case when trim(coalesce(i.product_name, ''), {TRIM_CHARS}) <> '' then trim(i.product_name, {TRIM_CHARS})
+      else trim(coalesce(i.name, ''), {TRIM_CHARS}) end as spelling,
+    t.day, t.issued_at, trim(coalesce(t.merchant, ''), {TRIM_CHARS}) as merchant,
+    i.quantity, i.unit_price_cents, i.total_cents, i.pack_size, i.pack_unit,
+    case when i.pack_unit in ('g', 'ml', 'each') and i.quantity > 0 and i.pack_size > 0
+      then round(i.total_cents * 1.0 / (i.quantity * i.pack_size) * (case i.pack_unit when 'each' then 1 else 1000 end))
+    end as per_base_cents
+  from items i join transactions t on t.id = i.transaction_id cross join snapshot s
+  where t.type = 'expense' and t.day is not null and i.total_cents > 0 and i.product_key <> ''
+    and upper(trim(coalesce(t.currency, ''), {TRIM_CHARS})) = upper(trim(coalesce(s.currency, ''), {TRIM_CHARS}))
+)
+select product_key,
+  first_value(spelling) over (partition by product_key order by issued_at desc, item_id desc) as product,
+  day, merchant,
+  (case when unit_price_cents > 0 then unit_price_cents when quantity > 0 then round(total_cents * 1.0 / quantity) end)
+    / 100.0 as pack_price,
+  case when per_base_cents is not null then (case pack_unit when 'g' then 'kg' when 'ml' then 'L' else 'each' end)
+  end as per_base,
+  per_base_cents / 100.0 as per_base_price,
+  quantity, total_cents / 100.0 as amount, item_id, transaction_id
+from purchases;
+
+create view top_products as
+select product_key, max(product) as product, count(*) as purchases, round(sum(amount), 2) as amount,
+  min(day) as first_day, max(day) as last_day
+from price_history
+group by product_key;
+"""
+VIEW_NAMES = ("spend_monthly", "spend_by_merchant", "spend_by_subcategory", "price_history", "top_products")
+
 TRANSACTION_COLUMNS = (
     "id", "day", "issued_at", "merchant", "name", "type", "total_cents", "currency", "category", "project"
 )
@@ -184,7 +266,7 @@ def insert_rows(db: sqlite3.Connection, table: str, columns: tuple[str, ...], ro
 
 
 def write_snapshot(db: sqlite3.Connection, document: dict, host: str, taken_at: str) -> None:
-    db.executescript(SCHEMA)
+    db.executescript(SCHEMA + VIEWS)
     insert_rows(
         db,
         "transactions",

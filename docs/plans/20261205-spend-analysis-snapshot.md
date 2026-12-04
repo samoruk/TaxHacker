@@ -200,16 +200,16 @@
 - [x] ➕ (MINOR) ssh argv gets `-T`; `run_sql` rejects a host starting with `-`; tests
 - [x] ➕ (MINOR) `podman exec` also sets `-e PGCLIENTENCODING=UTF8`; test; commit these three as their own
       first commit (`fix: ...`) before the views
-- [ ] add `spend_monthly`, `spend_by_merchant`, `spend_by_subcategory`, `price_history`, `top_products` per
+- [x] add `spend_monthly`, `spend_by_merchant`, `spend_by_subcategory`, `price_history`, `top_products` per
       Technical Details
-- [ ] write tests per view against the fixture: income, undated and other-currency rows excluded; most recent
+- [x] write tests per view against the fixture: income, undated and other-currency rows excluded; most recent
       merchant spelling; discount, `other`, null-total skip, signed `not itemised` (negative for the
       over-itemised receipt), zero buckets dropped
-- [ ] write the invariant test: per month, `spend_by_subcategory` sums to `spend_monthly` (catches join fan-out
+- [x] write the invariant test: per month, `spend_by_subcategory` sums to `spend_monthly` (catches join fan-out
       on the 3-item receipt)
-- [ ] write tests for prices: `pack_price` prefers stored unit price, per-kg and per-L from g and ml, `each`,
+- [x] write tests for prices: `pack_price` prefers stored unit price, per-kg and per-L from g and ml, `each`,
       zero quantity or pack size → null `per_base_price`, blank product name falls back to the item name
-- [ ] run tests - must pass before task 4
+- [x] run tests - must pass before task 4
 
 ### Task 4: CLI, summary and freshness
 
