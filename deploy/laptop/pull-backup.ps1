@@ -29,6 +29,8 @@ $utf8 = [Text.UTF8Encoding]::new($false)
 $OutputEncoding = $utf8
 
 $DayPattern = '^\d{4}-\d{2}-\d{2}$'
+# the hash list names files only, and restore.sh fails on a day without data/
+$DayDirs = @("data", "data/uploads")
 $openSsh = Join-Path $env:SystemRoot "System32\OpenSSH"
 # Git's ssh may come first on PATH; the task relies on the Windows agent and keys
 $ssh = if (Test-Path -LiteralPath "$openSsh\ssh.exe") { "$openSsh\ssh.exe" } else { (Get-Command ssh).Source }
@@ -117,6 +119,9 @@ function Test-Hash([string]$Path, [string]$Hash) {
 
 function Get-DayProblems([string]$Dir, $List, [string]$ImagesDir, [switch]$HashImages) {
   $problems = [Collections.Generic.List[string]]::new()
+  foreach ($sub in $DayDirs) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Dir $sub) -PathType Container)) { $problems.Add("missing directory $sub") }
+  }
   foreach ($path in $List.Files.Keys) {
     $file = Join-Path $Dir $path
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { $problems.Add("missing $path") }
@@ -287,6 +292,7 @@ function Invoke-Pull {
       $plan = Get-TransferPlan $list $prev -CheckLinks
       $partial = Join-Path $Destination ".$target.partial"
       New-Item -ItemType Directory -Path $partial | Out-Null
+      foreach ($sub in $DayDirs) { New-Item -ItemType Directory -Force -Path (Join-Path $partial $sub) | Out-Null }
 
       foreach ($path in $plan.Link) {
         $file = Join-Path $partial $path
@@ -375,6 +381,7 @@ function Invoke-Assemble {
     Write-Host "What if: copy $($held.List.Files.Count) files of $Assemble and images $($held.List.Images.Keys -join ', ') to $target"
     return
   }
+  foreach ($sub in $DayDirs) { New-Item -ItemType Directory -Force -Path (Join-Path $target $sub) | Out-Null }
   foreach ($path in @($held.List.Files.Keys) + "FILES.sha256") {
     $file = Join-Path $target $path
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $file) | Out-Null
