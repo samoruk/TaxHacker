@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { majorToCents, mismatchedTransactionIds, reconcileItems } from "./reconcile"
+import {
+  isItemsCheck,
+  majorToCents,
+  mismatchedTransactionIds,
+  reconcileItems,
+  transactionIdsWithStatus,
+} from "./reconcile"
 
 describe("reconcileItems", () => {
   it("is ok when the items add up exactly", () => {
@@ -109,5 +115,34 @@ describe("mismatchedTransactionIds", () => {
       sum("orphan", 1, 99999),
     ]
     expect(mismatchedTransactionIds(transactions, sums)).toEqual(["short", "over", "discounted"])
+  })
+})
+
+describe("transactionIdsWithStatus", () => {
+  const transactions = [
+    { id: "ok", total: 1000 },
+    { id: "small", total: 1000 },
+    { id: "short", total: 5000 },
+    { id: "none", total: 1000 },
+  ]
+  const sums = [
+    { transactionId: "ok", count: 1, sum: 1001, nullTotals: 0 },
+    { transactionId: "small", count: 2, sum: 1050, nullTotals: 0 },
+    { transactionId: "short", count: 2, sum: 3000, nullTotals: 0 },
+  ]
+
+  it("lists the transactions with the asked status", () => {
+    expect(transactionIdsWithStatus(transactions, sums, "small")).toEqual(["small"])
+    expect(transactionIdsWithStatus(transactions, sums, "mismatch")).toEqual(["short"])
+  })
+})
+
+describe("isItemsCheck", () => {
+  it("accepts only the filter values", () => {
+    expect(isItemsCheck("mismatch")).toBe(true)
+    expect(isItemsCheck("small")).toBe(true)
+    expect(isItemsCheck("ok")).toBe(false)
+    expect(isItemsCheck("")).toBe(false)
+    expect(isItemsCheck(undefined)).toBe(false)
   })
 })

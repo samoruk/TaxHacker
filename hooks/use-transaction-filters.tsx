@@ -1,3 +1,4 @@
+import { isItemsCheck } from "@/lib/items/reconcile"
 import { TransactionFilters } from "@/models/transactions"
 import { format } from "date-fns"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -85,7 +86,7 @@ export function filtersToSearchParams(
     searchParams.delete("projectCode")
   }
 
-  if (filters.itemsCheck === "mismatch") {
+  if (isItemsCheck(filters.itemsCheck)) {
     searchParams.set("itemsCheck", filters.itemsCheck)
   } else {
     searchParams.delete("itemsCheck")

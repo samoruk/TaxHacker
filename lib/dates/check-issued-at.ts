@@ -49,6 +49,29 @@ function aucklandDate(instant: Date): CalendarDate {
   return { year: part("year"), month: part("month"), day: part("day") }
 }
 
+function isFutureDayNumber(day: number, reference: CalendarDate): boolean {
+  return day > dayNumber(reference) + 1
+}
+
+// 29 Feb minus 3 years rolls over to 1 Mar, close enough for a sanity flag
+function isTooOldDayNumber(day: number, reference: CalendarDate): boolean {
+  return day < dayNumber({ ...reference, year: reference.year - MAX_AGE_YEARS })
+}
+
+function isValidInstant(value: Date): boolean {
+  return value instanceof Date && !Number.isNaN(value.getTime())
+}
+
+export function isFutureDay(issuedAt: Date, reference: Date): boolean {
+  if (!isValidInstant(issuedAt) || !isValidInstant(reference)) return false
+  return isFutureDayNumber(dayNumber(aucklandDate(issuedAt)), aucklandDate(reference))
+}
+
+export function isTooOld(issuedAt: Date, reference: Date): boolean {
+  if (!isValidInstant(issuedAt) || !isValidInstant(reference)) return false
+  return isTooOldDayNumber(dayNumber(aucklandDate(issuedAt)), aucklandDate(reference))
+}
+
 function isoString({ year, month, day }: CalendarDate): string {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
 }
@@ -66,12 +89,11 @@ export function checkIssuedAt(value: unknown, uploadedAt: Date, order: DateOrder
   const day = dayNumber(date)
   const reasons: string[] = []
 
-  const isFuture = day > uploadDay + 1
+  const isFuture = isFutureDayNumber(day, upload)
   if (isFuture) reasons.push(`date ${raw} is after the upload date ${isoString(upload)}`)
 
-  // 29 Feb minus 3 years rolls over to 1 Mar, close enough for a sanity flag
-  const oldestDay = dayNumber({ ...upload, year: upload.year - MAX_AGE_YEARS })
-  if (day < oldestDay) reasons.push(`date ${raw} is more than ${MAX_AGE_YEARS} years before the upload date`)
+  if (isTooOldDayNumber(day, upload))
+    reasons.push(`date ${raw} is more than ${MAX_AGE_YEARS} years before the upload date`)
 
   const isImplausible = isFuture || day < uploadDay - SWAP_WINDOW_DAYS
   if (isImplausible && date.day <= 12 && date.day !== date.month) {

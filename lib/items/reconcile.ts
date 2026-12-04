@@ -24,19 +24,34 @@ export function reconcileItems(totalCents: number | null, itemTotals: (number | 
   return reconcileSum(totalCents, itemTotals.length, itemsSum, nullTotals)
 }
 
+export const ITEMS_CHECKS = ["mismatch", "small"] as const
+export type ItemsCheck = (typeof ITEMS_CHECKS)[number]
+
+export function isItemsCheck(value: unknown): value is ItemsCheck {
+  return ITEMS_CHECKS.some((check) => check === value)
+}
+
 // only item rows count: a transaction without a sums entry has no items and is never listed
-export function mismatchedTransactionIds(
+export function transactionIdsWithStatus(
   transactions: { id: string; total: number | null }[],
-  sums: ItemSum[]
+  sums: ItemSum[],
+  status: ItemsCheck
 ): string[] {
   const byId = new Map(sums.map((sum) => [sum.transactionId, sum]))
   return transactions
     .filter((transaction) => {
       const sum = byId.get(transaction.id)
       if (!sum) return false
-      return reconcileSum(transaction.total, sum.count, sum.sum, sum.nullTotals).status === "mismatch"
+      return reconcileSum(transaction.total, sum.count, sum.sum, sum.nullTotals).status === status
     })
     .map((transaction) => transaction.id)
+}
+
+export function mismatchedTransactionIds(
+  transactions: { id: string; total: number | null }[],
+  sums: ItemSum[]
+): string[] {
+  return transactionIdsWithStatus(transactions, sums, "mismatch")
 }
 
 // same rounding as the save schemas, so the check matches what gets stored

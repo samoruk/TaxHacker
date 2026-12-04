@@ -20,7 +20,7 @@ export type RebuildItem = {
 
 export type RebuildFile = { id: string; createdAt: Date; contentHash: string | null }
 
-export type ItemFill = { id: string; productName?: string; packSize?: number; packUnit?: PackUnit }
+export type ItemFill = { id: string; productName?: string; packSize?: number; packUnit?: PackUnit; unitPrice?: number }
 
 export type ItemRebuildPlan = {
   create: { transactionId: string; items: EnrichedItem[] }[]
@@ -59,7 +59,8 @@ function legacyItem(item: unknown): ItemInput | null {
     name: item.name.trim(),
     description: text(item.description),
     subCategory: text(item.subCategory),
-    quantity: finite(item.quantity),
+    // the row's quantity column defaults to 1, so the unit price is derived from the quantity it will hold
+    quantity: finite(item.quantity) ?? 1,
     unit: text(item.unit),
     unitPrice: cents(item.unitPrice),
     total: cents(item.total),
@@ -114,20 +115,23 @@ function fillFor(item: RebuildItem): ItemFill | null {
     fill.packSize = enriched.packSize
     fill.packUnit = enriched.packUnit
   }
+  if (item.unitPrice === null && enriched.unitPrice !== null) fill.unitPrice = enriched.unitPrice
   return Object.keys(fill).length > 1 ? fill : null
 }
 
 export type ItemFillWrite =
   | { where: { id: string; productName: null }; data: { productName: string } }
   | { where: { id: string; packSize: null; packUnit: null }; data: { packSize: number; packUnit: PackUnit } }
+  | { where: { id: string; unitPrice: null }; data: { unitPrice: number } }
 
 // each write re-checks its own columns are still empty, so a rename saved after the plan is never overwritten
-export function itemFillWrites({ id, productName, packSize, packUnit }: ItemFill): ItemFillWrite[] {
+export function itemFillWrites({ id, productName, packSize, packUnit, unitPrice }: ItemFill): ItemFillWrite[] {
   const writes: ItemFillWrite[] = []
   if (productName !== undefined) writes.push({ where: { id, productName: null }, data: { productName } })
   if (packSize !== undefined && packUnit !== undefined) {
     writes.push({ where: { id, packSize: null, packUnit: null }, data: { packSize, packUnit } })
   }
+  if (unitPrice !== undefined) writes.push({ where: { id, unitPrice: null }, data: { unitPrice } })
   return writes
 }
 
@@ -217,7 +221,7 @@ export function rebuildCounters(result: ItemRebuildResult): Record<string, numbe
   return {
     "Transactions given item rows": result.transactionsWithNewItems,
     "Item rows created": result.itemsCreated,
-    "Item rows given a product name or pack": result.itemsFilled,
+    "Item rows given a product name, pack or unit price": result.itemsFilled,
     "Item rows moved to a listed sub-category": result.subCategoryRemap.reduce((sum, { count }) => sum + count, 0),
     "Files hashed": result.filesHashed,
     "Duplicate uploads of another file (left unhashed)": result.duplicateFiles.length,

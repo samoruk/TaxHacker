@@ -90,6 +90,11 @@ describe("planItemRebuild", () => {
     ])
   })
 
+  it("gives a legacy item without a quantity the column default of 1 and its unit price", () => {
+    const plan = planItemRebuild([{ id: "t1", extra: { items: [{ name: "BREAD", total: 450 }] } }], [], [])
+    expect(plan.create[0].items[0]).toMatchObject({ quantity: 1, total: 450, unitPrice: 450 })
+  })
+
   it("keeps model values from extra.items", () => {
     const plan = planItemRebuild(
       [
@@ -124,6 +129,24 @@ describe("planItemRebuild", () => {
     ])
   })
 
+  it("fills a null unit price from total and quantity, and leaves a set or unknowable one alone", () => {
+    const items = [
+      item({ id: "a", transactionId: "t1", name: "Bread", productName: "Bread", quantity: 2, total: 700 }),
+      item({
+        id: "b",
+        transactionId: "t1",
+        name: "Milk",
+        productName: "Milk",
+        quantity: 1,
+        total: 450,
+        unitPrice: 400,
+      }),
+      item({ id: "c", transactionId: "t1", name: "Eggs", productName: "Eggs", quantity: 0, total: 900 }),
+      item({ id: "d", transactionId: "t1", name: "Jam", productName: "Jam", quantity: 1, total: null }),
+    ]
+    expect(planItemRebuild([{ id: "t1", extra: {} }], items, []).fill).toEqual([{ id: "a", unitPrice: 350 }])
+  })
+
   it("lists files without a content hash", () => {
     const plan = planItemRebuild([], [], [file("f1", "2025-01-01", "aaa"), file("f2", "2025-01-02")])
     expect(plan.filesToHash).toEqual(["f2"])
@@ -149,6 +172,7 @@ describe("planItemRebuild", () => {
           transactionId,
           name: created.name,
           total: created.total ?? null,
+          unitPrice: created.unitPrice,
           productName: created.productName,
           packSize: created.packSize,
           packUnit: created.packUnit,
@@ -331,6 +355,9 @@ describe("itemFillWrites", () => {
     ])
     expect(itemFillWrites({ id: "i1", packSize: 12, packUnit: "each" })).toEqual([
       { where: { id: "i1", packSize: null, packUnit: null }, data: { packSize: 12, packUnit: "each" } },
+    ])
+    expect(itemFillWrites({ id: "i1", unitPrice: 350 })).toEqual([
+      { where: { id: "i1", unitPrice: null }, data: { unitPrice: 350 } },
     ])
     expect(itemFillWrites({ id: "i1", packSize: 12 })).toEqual([])
   })

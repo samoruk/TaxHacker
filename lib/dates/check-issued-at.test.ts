@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 import {
   applyIssuedAtChecks,
   checkIssuedAt,
+  isFutureDay,
+  isTooOld,
   mergeUncertain,
   normalizeIssuedAt,
   parseDateOrder,
@@ -85,6 +87,38 @@ describe("checkIssuedAt", () => {
     // 2025-04-12T11:30Z is still 23:30 on 12 April in Auckland
     const earlyUtc = new Date("2025-04-12T11:30:00Z")
     expect(checkIssuedAt("2025-04-14", earlyUtc, "DMY")).toHaveLength(1)
+  })
+})
+
+describe("isFutureDay and isTooOld", () => {
+  // added at 12:30 UTC on 30 Nov, which is already 1 Dec in Auckland
+  const added = new Date("2026-11-30T12:30:00Z")
+  const day = (iso: string) => new Date(`${iso}T00:00:00Z`)
+
+  it("flags a date more than a day after the Auckland day it was added", () => {
+    expect(isFutureDay(day("2026-12-02"), added)).toBe(false)
+    expect(isFutureDay(day("2026-12-03"), added)).toBe(true)
+    expect(isFutureDay(day("2026-11-01"), added)).toBe(false)
+  })
+
+  it("flags a date more than 3 years before the day it was added", () => {
+    expect(isTooOld(day("2023-12-01"), added)).toBe(false)
+    expect(isTooOld(day("2023-11-30"), added)).toBe(true)
+    expect(isTooOld(day("2026-12-10"), added)).toBe(false)
+  })
+
+  it("matches checkIssuedAt for the same reference", () => {
+    expect(checkIssuedAt("2026-12-03", added, "DMY")[0]).toContain("after the upload date")
+    expect(checkIssuedAt("2023-11-30", added, "DMY")).toContain(
+      "date 2023-11-30 is more than 3 years before the upload date"
+    )
+  })
+
+  it("never flags an invalid date", () => {
+    const invalid = new Date("not a date")
+    expect(isFutureDay(invalid, added)).toBe(false)
+    expect(isTooOld(invalid, added)).toBe(false)
+    expect(isFutureDay(day("2030-01-01"), invalid)).toBe(false)
   })
 })
 

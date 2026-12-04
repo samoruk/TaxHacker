@@ -71,7 +71,7 @@ These features are aimed at grocery receipts and work with line items (the `item
 - **Export line items (CSV)** in the export dialog writes one row per item with the same filters as the transactions export, including pack and price per kg/L/each
 - uploading a file whose bytes are already stored is refused with a link to the existing file; saving a transaction that matches an existing one (same currency, total within a cent, date within a day, similar merchant) shows both and asks "Save anyway" or "Cancel"
 - **Take photo** (phones only) opens the camera, downscales the shot in the browser and uploads it straight to Unsorted, so the photo does not stay in the phone's gallery
-- **Rebuild item data** under Settings → Backups creates item rows for older transactions that have items only in their extra data, fills missing product names and packs, moves sub-categories onto the fixed list, and hashes old files for the duplicate check; backups now include line items, and a restore runs the rebuild afterwards
+- **Rebuild item data** under Settings → Backups creates item rows for older transactions that have items only in their extra data, fills missing product names, packs and unit prices, moves sub-categories onto the fixed list, and hashes old files for the duplicate check; backups now include line items, and a restore runs the rebuild afterwards
 
 #### Item checks and product names
 

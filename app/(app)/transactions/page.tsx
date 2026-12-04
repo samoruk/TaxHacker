@@ -7,6 +7,7 @@ import { NewTransactionDialog } from "@/components/transactions/new"
 import { Pagination } from "@/components/transactions/pagination"
 import { Button } from "@/components/ui/button"
 import { getCurrentUser } from "@/lib/auth"
+import { isItemsCheck } from "@/lib/items/reconcile"
 import { getCategories } from "@/models/categories"
 import { getFields } from "@/models/fields"
 import { getProjects } from "@/models/projects"
@@ -74,7 +75,15 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
           </div>
         )}
 
-        {transactions.length === 0 && filters.itemsCheck !== "mismatch" && (
+        {transactions.length === 0 && filters.itemsCheck === "small" && (
+          <div className="flex flex-col items-center justify-center gap-2 h-full min-h-[400px]">
+            <p className="text-muted-foreground">
+              No receipts here have items that are off from the total by up to $1.
+            </p>
+          </div>
+        )}
+
+        {transactions.length === 0 && !isItemsCheck(filters.itemsCheck) && (
           <div className="flex flex-col items-center justify-center gap-2 h-full min-h-[400px]">
             <p className="text-muted-foreground">
               You don&apos;t seem to have any transactions yet. Let&apos;s start and create the first one!

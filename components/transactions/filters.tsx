@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { isFiltered, useTransactionFilters } from "@/hooks/use-transaction-filters"
+import { isItemsCheck } from "@/lib/items/reconcile"
 import { TransactionFilters } from "@/models/transactions"
 import { Category, Field, Project } from "@prisma/client"
 import { X } from "lucide-react"
@@ -85,7 +86,7 @@ export function TransactionSearchAndFilters({
 
         <Select
           value={filters.itemsCheck ?? ""}
-          onValueChange={(value) => handleFilterChange("itemsCheck", value === "mismatch" ? value : undefined)}
+          onValueChange={(value) => handleFilterChange("itemsCheck", isItemsCheck(value) ? value : undefined)}
         >
           <SelectTrigger className="w-[180px]">
             <SelectValue placeholder="All items" />
@@ -93,6 +94,7 @@ export function TransactionSearchAndFilters({
           <SelectContent>
             <SelectItem value="-">All items</SelectItem>
             <SelectItem value="mismatch">Items don&apos;t add up</SelectItem>
+            <SelectItem value="small">Items off by up to $1</SelectItem>
           </SelectContent>
         </Select>
 

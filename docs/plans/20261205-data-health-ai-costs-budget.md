@@ -263,11 +263,12 @@
 - Modify: `lib/dates/check-issued-at.ts` and its test (export pure `isFutureDay` / `isTooOld`)
 - Create: `models/health.ts`
 
-- [ ] pure check builders per Technical Details, plus `healthProblemCount`
-- [ ] `models/health.ts`: `getHealthChecks(userId)` (all checks) and `getHealthProblemCount(userId)` (problem checks only, cheap queries in `Promise.all`); orphans via `orphanFileIds` from `lib/files/hash-holder.ts`
-- [ ] `itemsCheck=small` in the transactions filter
-- [ ] write tests for each check builder: none found, some found, orphans reuse `orphanFileIds` (10-minute grace respected), odd dates (future, old, swap not flagged here), merchant variants via `storeGroups`, unsorted age threshold, problem count ignores info; `isFutureDay` / `isTooOld` against a `createdAt` reference
-- [ ] run tests - must pass before task 12
+- [x] pure check builders per Technical Details, plus `healthProblemCount`
+- [x] `models/health.ts`: `getHealthChecks(userId)` (all checks) and `getHealthProblemCount(userId)` (problem checks only, cheap queries in `Promise.all`); orphans via `orphanFileIds` from `lib/files/hash-holder.ts`
+- [x] `itemsCheck=small` in the transactions filter
+- [x] write tests for each check builder: none found, some found, orphans reuse `orphanFileIds` (10-minute grace respected), odd dates (future, old, swap not flagged here), merchant variants via `storeGroups`, unsorted age threshold, problem count ignores info; `isFutureDay` / `isTooOld` against a `createdAt` reference
+- [x] run tests - must pass before task 12
+- [x] ➕ Rebuild item data fills a null unit price from total and quantity (legacy items default to quantity 1), so the missing-unit-price card's link to the rebuild actually fixes it
 
 ### Task 12: Health page and sidebar count
 

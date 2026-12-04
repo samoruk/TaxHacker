@@ -50,9 +50,9 @@ export default function BackupSettingsPage() {
       <Card className="flex flex-col gap-2 mt-8 p-5 max-w-xl">
         <h2 className="text-xl font-semibold">Rebuild item data</h2>
         <p className="text-sm text-muted-foreground">
-          Creates line-item rows for transactions that only have items in their extra data, fills missing product names
-          and pack sizes, moves sub-categories onto the fixed list, and hashes uploaded files for the duplicate check.
-          Safe to run more than once.
+          Creates line-item rows for transactions that only have items in their extra data, fills missing product names,
+          pack sizes and unit prices, moves sub-categories onto the fixed list, and hashes uploaded files for the
+          duplicate check. Safe to run more than once.
         </p>
         <div className="flex flex-row flex-wrap gap-2">
           <form action={previewRebuild}>
