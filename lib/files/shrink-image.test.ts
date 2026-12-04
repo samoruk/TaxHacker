@@ -56,6 +56,8 @@ function frameControl(sequence: number, width: number, height: number): Buffer {
   return pngChunk("fcTL", Buffer.concat([uint32s(sequence, width, height, 0, 0), delay]))
 }
 
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+
 // sharp cannot write APNG, so two of its PNGs are stitched into one
 async function animatedPng(): Promise<Buffer> {
   const [first, second] = (await frames(2)).map(pngChunks)
@@ -64,7 +66,7 @@ async function animatedPng(): Promise<Buffer> {
   const height = header.data.readUInt32BE(4)
   const idat = (chunks: PngChunk[]) => chunks.filter((chunk) => chunk.type === "IDAT").map((chunk) => chunk.data)
   return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    PNG_SIGNATURE,
     pngChunk("IHDR", header.data),
     pngChunk("acTL", uint32s(2, 0)),
     frameControl(0, width, height),
@@ -126,6 +128,19 @@ describe("isShrinkable", () => {
 describe("isAnimatedPng", () => {
   it("finds acTL before the first IDAT", async () => {
     expect(isAnimatedPng(await animatedPng())).toBe(true)
+  })
+
+  it("rejects a truncated acTL, an acTL of the wrong length, an acTL after IDAT and a missing IHDR", async () => {
+    const still = pngChunks(await solid(16, 16).png().toBuffer())
+    const header = pngChunk("IHDR", still.find((chunk) => chunk.type === "IHDR")!.data)
+    const idat = pngChunk("IDAT", still.find((chunk) => chunk.type === "IDAT")!.data)
+    const actl = pngChunk("acTL", uint32s(2, 0))
+    const iend = pngChunk("IEND", Buffer.alloc(0))
+    expect(isAnimatedPng(Buffer.concat([PNG_SIGNATURE, header, actl, idat, iend]))).toBe(true)
+    expect(isAnimatedPng(Buffer.concat([PNG_SIGNATURE, header, actl.subarray(0, actl.length - 2)]))).toBe(false)
+    expect(isAnimatedPng(Buffer.concat([PNG_SIGNATURE, header, pngChunk("acTL", uint32s(2)), idat, iend]))).toBe(false)
+    expect(isAnimatedPng(Buffer.concat([PNG_SIGNATURE, header, idat, actl, iend]))).toBe(false)
+    expect(isAnimatedPng(Buffer.concat([PNG_SIGNATURE, actl, header, idat, iend]))).toBe(false)
   })
 
   it("is false for a still PNG, other formats and truncated bytes", async () => {
@@ -212,11 +227,21 @@ describe("shrinkImage", () => {
     expect(out.height).toBe(200)
   })
 
-  it("keeps PDF bytes", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {})
-    const buffer = Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n")
-    const result = await shrinkImage({ buffer, filename: "invoice.pdf", mimetype: "application/pdf" })
-    expectUnchanged(result, buffer, "invoice.pdf", "application/pdf")
+  it("keeps PDF, HTML and empty bytes without logging an error", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+    const uploads = [
+      {
+        buffer: Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n"),
+        filename: "invoice.pdf",
+        mimetype: "application/pdf",
+      },
+      { buffer: Buffer.from("<html><body>receipt</body></html>"), filename: "receipt.html", mimetype: "text/html" },
+      { buffer: Buffer.alloc(0), filename: "empty.jpg", mimetype: "image/jpeg" },
+    ]
+    for (const upload of uploads) {
+      expectUnchanged(await shrinkImage(upload), upload.buffer, upload.filename, upload.mimetype)
+    }
+    expect(errors).not.toHaveBeenCalled()
   })
 
   it("keeps a GIF labelled as JPEG", async () => {
@@ -236,7 +261,10 @@ describe("shrinkImage", () => {
 
   it("keeps a 2-frame animated PNG", async () => {
     const buffer = await animatedPng()
-    expect(pngChunks(buffer).map((chunk) => chunk.type)).toContain("acTL")
+    const chunks = pngChunks(buffer)
+    expect(chunks.find((chunk) => chunk.type === "acTL")!.data.readUInt32BE(0)).toBe(2)
+    expect(chunks.filter((chunk) => chunk.type === "fcTL")).toHaveLength(2)
+    expect(chunks.some((chunk) => chunk.type === "fdAT")).toBe(true)
     const input = await sharp(buffer).metadata()
     expect(input.format).toBe("png")
     expect(input.pages ?? 1).toBe(1)
@@ -259,6 +287,14 @@ describe("shrinkImage", () => {
     const buffer = full.subarray(0, Math.floor(full.length / 2))
     const result = await shrinkImage({ buffer, filename: "cut.jpg", mimetype: "image/jpeg" })
     expectUnchanged(result, buffer, "cut.jpg", "image/jpeg")
+    expect(errors).toHaveBeenCalled()
+  })
+
+  it("keeps and logs a JPEG whose header is cut off", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+    const buffer = (await solid(800, 600).jpeg().toBuffer()).subarray(0, 20)
+    const result = await shrinkImage({ buffer, filename: "stub.jpg", mimetype: "image/jpeg" })
+    expectUnchanged(result, buffer, "stub.jpg", "image/jpeg")
     expect(errors).toHaveBeenCalled()
   })
 })

@@ -58,7 +58,7 @@ export async function storeUploadedFiles({
   const skipped: SkippedUpload[] = []
   const stored: FileRecord[] = []
 
-  // only the hash is kept here: each buffer is read again in its own store turn, so a batch never holds every original
+  // keep only the hash: the File blobs already hold the batch, and each store turn re-reads its own buffer
   const incoming: { file: File; hash: string }[] = []
   for (const entry of entries) {
     if (!(entry instanceof File)) {

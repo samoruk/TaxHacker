@@ -29,19 +29,35 @@ export function isAnimatedPng(buffer: Buffer): boolean {
   }
   let offset = PNG_SIGNATURE.length
   while (offset + 8 <= buffer.length) {
+    const length = buffer.readUInt32BE(offset)
+    const end = offset + 12 + length
+    if (end > buffer.length) return false
     const type = buffer.toString("latin1", offset + 4, offset + 8)
-    if (type === "acTL") return true
+    if (offset === PNG_SIGNATURE.length && type !== "IHDR") return false
+    if (type === "acTL") return length === 8
     if (type === "IDAT") return false
-    offset += 12 + buffer.readUInt32BE(offset)
+    offset = end
   }
   return false
+}
+
+// sharp's wording for bytes it cannot identify as any image (PDF, HTML, CSV, empty file); a corrupt image header differs
+const UNRECOGNISED_INPUT = /unsupported image format|Input Buffer is empty/
+
+async function imageMetadata(buffer: Buffer): Promise<Metadata | null> {
+  try {
+    return await sharp(buffer).metadata()
+  } catch (error) {
+    if (error instanceof Error && UNRECOGNISED_INPUT.test(error.message)) return null
+    throw error
+  }
 }
 
 export async function shrinkImage(upload: ImageUpload): Promise<ShrinkResult> {
   const original = { ...upload, shrunk: false }
   try {
-    const metadata = await sharp(upload.buffer).metadata()
-    if (!isShrinkable(metadata)) return original
+    const metadata = await imageMetadata(upload.buffer)
+    if (!metadata || !isShrinkable(metadata)) return original
     if (metadata.format === "png" && isAnimatedPng(upload.buffer)) return original
     const buffer = await sharp(upload.buffer)
       .rotate()
