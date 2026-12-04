@@ -2,8 +2,15 @@ import base64
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
+import tempfile
+import unicodedata
+from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
+
+from subcategories import collapse_whitespace, normalize_sub_category
 
 DEFAULT_HOST = "192.168.42.190"
 EXPORT_SQL = Path(__file__).with_name("export.sql")
@@ -90,3 +97,142 @@ def parse_export(stdout: bytes) -> dict:
 
 def fetch(host: str) -> dict:
     return parse_export(run_sql(host, EXPORT_SQL.read_text(encoding="utf-8")))
+
+
+SCHEMA = """
+create table transactions (
+  id text primary key,
+  day text,
+  issued_at text,
+  merchant text,
+  merchant_key text not null,
+  name text,
+  type text,
+  total_cents integer,
+  currency text,
+  category text,
+  project text
+);
+create table items (
+  id text primary key,
+  transaction_id text not null,
+  name text,
+  product_name text,
+  product_key text not null,
+  sub_category text,
+  sub_category_norm text not null,
+  quantity real,
+  unit text,
+  unit_price_cents integer,
+  total_cents integer,
+  pack_size real,
+  pack_unit text
+);
+create table categories (code text primary key, name text);
+create table projects (code text primary key, name text);
+create table snapshot (
+  taken_at text not null,
+  host text not null,
+  box_commit text,
+  currency text not null,
+  transactions integer not null,
+  items integer not null,
+  categories integer not null,
+  projects integer not null
+);
+create index items_transaction on items (transaction_id);
+create index items_product on items (product_key);
+create index transactions_day on transactions (day);
+"""
+
+TRANSACTION_COLUMNS = (
+    "id", "day", "issued_at", "merchant", "name", "type", "total_cents", "currency", "category", "project"
+)
+ITEM_COLUMNS = (
+    "id", "transaction_id", "name", "product_name", "sub_category", "quantity", "unit", "unit_price_cents",
+    "total_cents", "pack_size", "pack_unit",
+)
+CODE_COLUMNS = ("code", "name")
+TABLES = ("transactions", "items", "categories", "projects")
+
+
+def product_key(name: str | None) -> str:
+    return collapse_whitespace(unicodedata.normalize("NFC", name or "")).lower()
+
+
+# a blank stored product name falls back to the item name as written, not the app's normalizeProductName
+def item_product_key(item: dict) -> str:
+    return product_key(item.get("product_name")) or product_key(item.get("name"))
+
+
+def snapshot_currency(default_currency: object) -> str:
+    return default_currency.strip().upper() if isinstance(default_currency, str) else ""
+
+
+def insert_rows(db: sqlite3.Connection, table: str, columns: tuple[str, ...], rows: list[tuple]) -> None:
+    marks = ", ".join("?" for _ in columns)
+    db.executemany(f"insert into {table} ({', '.join(columns)}) values ({marks})", rows)
+
+
+def write_snapshot(db: sqlite3.Connection, document: dict, host: str, taken_at: str) -> None:
+    db.executescript(SCHEMA)
+    insert_rows(
+        db,
+        "transactions",
+        TRANSACTION_COLUMNS + ("merchant_key",),
+        [
+            tuple(row.get(column) for column in TRANSACTION_COLUMNS) + (product_key(row.get("merchant")),)
+            for row in document["transactions"]
+        ],
+    )
+    insert_rows(
+        db,
+        "items",
+        ITEM_COLUMNS + ("product_key", "sub_category_norm"),
+        [
+            tuple(row.get(column) for column in ITEM_COLUMNS)
+            # spendBySubCategory reads a blank sub-category as other, so the column is never null
+            + (item_product_key(row), normalize_sub_category(row.get("sub_category")) or "other")
+            for row in document["items"]
+        ],
+    )
+    for table in ("categories", "projects"):
+        rows = [tuple(row.get(column) for column in CODE_COLUMNS) for row in document[table]]
+        insert_rows(db, table, CODE_COLUMNS, rows)
+
+    expected = document["counts"]
+    inserted = {table: db.execute(f"select count(*) from {table}").fetchone()[0] for table in TABLES}
+    wrong = [
+        f"{table} {inserted[table]} of {expected.get(table)}"
+        for table in TABLES
+        if inserted[table] != expected.get(table)
+    ]
+    if wrong:
+        raise SnapshotError(f"row counts differ from the box: {', '.join(wrong)}")
+    db.execute(
+        "insert into snapshot values (?, ?, ?, ?, ?, ?, ?, ?)",
+        (taken_at, host, document["box_commit"], snapshot_currency(document["default_currency"]))
+        + tuple(inserted[table] for table in TABLES),
+    )
+    db.commit()
+
+
+def build(document: dict, out: Path, host: str, taken_at: str | None = None) -> Path:
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    taken_at = taken_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    # a unique name per run: a temp file left by a killed run neither blocks this one nor gets removed by it
+    fd, temp_name = tempfile.mkstemp(prefix=f".{out.stem}-", suffix=".tmp", dir=out.parent)
+    os.close(fd)
+    temp = Path(temp_name)
+    try:
+        with closing(sqlite3.connect(temp)) as db:
+            write_snapshot(db, document, host, taken_at)
+        try:
+            os.replace(temp, out)
+        except PermissionError:
+            raise SnapshotError(f"cannot replace {out}: the file is open elsewhere, close it and retry") from None
+    except BaseException:
+        temp.unlink(missing_ok=True)
+        raise
+    return out

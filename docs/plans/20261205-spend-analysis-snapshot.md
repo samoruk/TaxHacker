@@ -106,7 +106,8 @@
   - `categories`, `projects`: `code`, `name`
 - SQLite tables: the exported columns plus `transactions.merchant_key`, `items.product_key` (Python
   `productKey`: NFC, collapse whitespace, trim, `lower()`; product falls back to the item name when
-  `product_name` is blank), `items.sub_category_norm` (Python port of `normalizeSubCategory`), and one
+  `product_name` is blank), `items.sub_category_norm` (Python port of `normalizeSubCategory`; blank → `other` as in
+  `spendBySubCategory`, so never null), and one
   `snapshot` row: `taken_at` (UTC ISO), `host`, `box_commit`, `currency`, row counts
 - never exported: `settings` other than `default_currency`, `users` other than a count, `sessions`, `account`,
   `verification`, `files`, `reports`, `transactions.files/extra/text/description/note`,
@@ -174,17 +175,17 @@
 - Create: `tools/analysis/subcategories.py`
 - Create: `tools/analysis/test_build.py`
 
-- [ ] `subcategories.py`: Python copy of `SUB_CATEGORIES`, `SYNONYMS` and `normalizeSubCategory`
-- [ ] `product_key` / `merchant_key` per `productKey`; create tables, derived columns and the `snapshot` row in
+- [x] `subcategories.py`: Python copy of `SUB_CATEGORIES`, `SYNONYMS` and `normalizeSubCategory`
+- [x] `product_key` / `merchant_key` per `productKey`; create tables, derived columns and the `snapshot` row in
       a unique temp file in the output folder
-- [ ] compare inserted row counts with `counts`; close the connection; `os.replace` over `<out>`, creating the
+- [x] compare inserted row counts with `counts`; close the connection; `os.replace` over `<out>`, creating the
       parent folder when missing; clean up only this run's temp file on any failure
-- [ ] write tests: tables and columns, row counts, nulls kept, `snapshot` row, keys (NFC, inner whitespace,
+- [x] write tests: tables and columns, row counts, nulls kept, `snapshot` row, keys (NFC, inner whitespace,
       case), sub-category synonyms and unknown → `other`
-- [ ] write a parity test that parses `lib/items/sub-categories.ts` and compares lists and synonyms
-- [ ] write tests for errors: count mismatch keeps the previous file and leaves no temp file, a stale temp
+- [x] write a parity test that parses `lib/items/sub-categories.ts` and compares lists and synonyms
+- [x] write tests for errors: count mismatch keeps the previous file and leaves no temp file, a stale temp
       file from a killed run does not block the next build
-- [ ] run tests - must pass before task 3
+- [x] run tests - must pass before task 3
 
 ### Task 3: Analysis views
 
