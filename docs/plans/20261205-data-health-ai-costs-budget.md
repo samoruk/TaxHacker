@@ -214,10 +214,11 @@
 - Modify: `lib/backups/rows.ts` (`ARCHIVED_FIELD_TYPES.ai_usage = { createdAt: "date", costMicroUsd: "int" }` and any other typed columns)
 - Modify: `lib/backups/rows.test.ts`, `lib/backups/metadata.test.ts`
 
-- [ ] export `ai_usage` rows; restore them when present; an archive without them restores as before and is not flagged partial (the table is not in `CORE_BACKUP_TABLES`)
-- [ ] malformed rows count as failed and make the restore partial, like every other table
-- [ ] write tests: row round trip with typed fields, old archive without the table not partial, new archive lists it in `metadata.models`
-- [ ] run tests - must pass before task 9
+- [x] export `ai_usage` rows; restore them when present; an archive without them restores as before and is not flagged partial (the table is not in `CORE_BACKUP_TABLES`)
+- [x] malformed rows count as failed and make the restore partial, like every other table
+- [x] write tests: row round trip with typed fields, old archive without the table not partial, new archive lists it in `metadata.models`
+- [x] run tests - must pass before task 9
+- ➕ row mapping and validation live in the pure `lib/ai-usage/backup-rows.ts` (+ test), so they are tested without the database
 
 ### Task 9: Budget settings
 

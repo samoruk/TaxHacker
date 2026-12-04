@@ -1,3 +1,4 @@
+import { aiUsageFromBackupRow, aiUsageToBackupRow } from "@/lib/ai-usage/backup-rows"
 import { parseFileAnalysis } from "@/lib/analyze-file"
 import { prisma } from "@/lib/db"
 import {
@@ -276,6 +277,24 @@ export const MODEL_BACKUP: BackupSetting[] = [
         ...report,
         // an archived path that is not one of this report's own files is never trusted
         path: report.path ?? reportFilePath(report.id),
+        user: {
+          connect: {
+            id: userId,
+          },
+        },
+      }
+    },
+  },
+  {
+    filename: "ai_usage.json",
+    types: ARCHIVED_FIELD_TYPES.ai_usage,
+    model: prisma.aiUsage,
+    backup: (userId: string, row: any) => aiUsageToBackupRow(row),
+    restore: (userId: string, json: any) => {
+      const usage = aiUsageFromBackupRow(json)
+      if (!usage) throw new Error("Malformed AI usage row")
+      return {
+        ...usage,
         user: {
           connect: {
             id: userId,

@@ -100,6 +100,34 @@ describe("preprocessRowData", () => {
     expect(preprocessRowData({ total: null }, ARCHIVED_FIELD_TYPES.transactions).total).toBeNull()
   })
 
+  it("types an ai_usage row's date and counts and keeps its text and boolean columns", () => {
+    const row = preprocessRowData(
+      archived({
+        createdAt: new Date("2026-12-01T00:00:00.000Z"),
+        kind: "analyze",
+        model: "2025",
+        ok: false,
+        inputTokens: "5900",
+        outputTokens: 800,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        costMicroUsd: null,
+      }),
+      ARCHIVED_FIELD_TYPES.ai_usage
+    )
+    expect(row).toEqual({
+      createdAt: new Date("2026-12-01T00:00:00.000Z"),
+      kind: "analyze",
+      model: "2025",
+      ok: false,
+      inputTokens: 5900,
+      outputTokens: 800,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      costMicroUsd: null,
+    })
+  })
+
   it("keeps booleans and nested items untouched", () => {
     const items = [{ name: "0042", quantity: 2 }]
     expect(preprocessRowData({ isReviewed: false, items }, ARCHIVED_FIELD_TYPES.files)).toEqual({

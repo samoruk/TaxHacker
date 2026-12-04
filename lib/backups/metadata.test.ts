@@ -143,6 +143,29 @@ describe("incompleteBackupError", () => {
     expect(incompleteBackupError(entriesFor(CORE_BACKUP_TABLES), metadata, known)).toBeNull()
   })
 
+  describe("ai_usage.json", () => {
+    const withUsage = [...known, "ai_usage.json"]
+    const olderTables = [...CORE_BACKUP_TABLES, "reports.json"]
+
+    it("is not a core table", () => {
+      expect(CORE_BACKUP_TABLES).not.toContain("ai_usage.json")
+    })
+
+    it("lets an archive made before AI usage was recorded restore as before", () => {
+      expect(incompleteBackupError(entriesFor(olderTables), { models: olderTables }, withUsage)).toBeNull()
+      expect(incompleteBackupError(entriesFor(CORE_BACKUP_TABLES), null, withUsage)).toBeNull()
+    })
+
+    it("is listed in a new archive's metadata.models and then required", () => {
+      const metadata = JSON.parse(JSON.stringify(backupMetadata("1.0", withUsage, [])))
+      expect(metadata.models).toContain("ai_usage.json")
+      expect(incompleteBackupError(entriesFor(withUsage), metadata, withUsage)).toBeNull()
+      expect(incompleteBackupError(entriesFor(olderTables), metadata, withUsage)).toBe(
+        "This backup is incomplete: data/ai_usage.json missing. Nothing was changed."
+      )
+    })
+  })
+
   it("rejects the old sqlite archive format", () => {
     const error = incompleteBackupError([LEGACY_SQLITE_ENTRY, "data/uploads/a.pdf"], null, known)
     expect(error).toContain("not supported")

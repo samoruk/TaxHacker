@@ -18,6 +18,14 @@ export const ARCHIVED_FIELD_TYPES = {
     items: "json",
     issuedAt: "date",
   },
+  ai_usage: {
+    createdAt: "date",
+    inputTokens: "int",
+    outputTokens: "int",
+    cacheReadTokens: "int",
+    cacheWriteTokens: "int",
+    costMicroUsd: "int",
+  },
 } satisfies Record<string, ArchivedFieldTypes>
 
 function isBlank(value: unknown): boolean {
