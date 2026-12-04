@@ -48,7 +48,7 @@ export function AppSidebar({
   unsortedFilesCount: number
   isSelfHosted: boolean
 }) {
-  const { open, setOpenMobile } = useSidebar()
+  const { open, isMobile, setOpenMobile } = useSidebar()
   const pathname = usePathname()
   const { notification } = useNotification()
 
@@ -185,7 +185,8 @@ export function AppSidebar({
                 <SidebarMenuItem>
                   <SidebarUser profile={profile} isSelfHosted={isSelfHosted} />
                 </SidebarMenuItem>
-                {open && (
+                {/* the mobile sheet is full width even when the desktop rail is collapsed */}
+                {(open || isMobile) && (
                   <SidebarMenuItem>
                     <span className="px-2 font-mono text-[11px] text-muted-foreground" title="Running build">
                       {buildLabel(process.env.NEXT_PUBLIC_GIT_COMMIT)}
