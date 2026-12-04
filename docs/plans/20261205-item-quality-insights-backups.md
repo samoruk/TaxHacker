@@ -385,13 +385,13 @@
 - [x] run tests, check in `npm run dev` with sample status files in `./data/backup-status` (fresh, stale, failed, missing) - must pass before task 15 (dev server skipped - no local database; status read checked against sample files)
 
 ### Task 15: Verify acceptance criteria
-- [ ] sub-categories: a new analysis returns list values only; rebuild preview shows the 38 → list mapping; a restore of an old backup ends with list values after the rebuild
-- [ ] items check: the 14 known mismatched receipts appear in the filter; a re-extract can be accepted and discarded; `extra` keys other than `items` survive
-- [ ] merges: suggestions appear, merge and dismiss work, a stale suggestion fails safely, the AI pass adds pairs without renaming anything
-- [ ] insights: monthly totals equal the sum of expense transactions per Auckland month, and sub-category buckets sum to the same (spot-check with a SELECT)
-- [ ] backups: box status written on success and failure; laptop pull verified and restorable; sidebar shows both ages
-- [ ] run full suite: `npm test`, `npm run typecheck:test`, `npx tsc --noEmit`, `npm run lint`
-- [ ] verify every new pure module has a `*.test.ts` beside it
+- [x] sub-categories: a new analysis returns list values only; rebuild preview shows the 38 → list mapping; a restore of an old backup ends with list values after the rebuild (verified by code + tests: schema enum = `SUB_CATEGORIES` and `enrichItem` normalises on save (`ai/schema.test.ts`, `enrich.test.ts`); live box has 38 distinct values, every one maps into the list, `planSubCategoryRemap` on the live counts plans 28 changes over 197 rows and nothing on a second run; restore calls `rebuildItemData`, whose remap reads the values inside the same transaction after rows are created; real analysis, preview UI and a real restore: live check after deploy)
+- [x] items check: the 14 known mismatched receipts appear in the filter; a re-extract can be accepted and discarded; `extra` keys other than `items` survive (live: SQL rule and `mismatchedTransactionIds` on the same rows both give 14 mismatch, 3 small, 26 ok of 43; re-extract and `extra` verified by code + tests: Discard only clears client state, Accept goes through `replaceTransactionItems` + `mergeExtraItems` (`replace.test.ts` keeps `vat`); real AI re-extract: live check after deploy)
+- [x] merges: suggestions appear, merge and dismiss work, a stale suggestion fails safely, the AI pass adds pairs without renaming anything (verified by code + tests: `similar.test.ts`, `aggregate.test.ts` `requireExisting` cases, `ai-groups.test.ts`, `group-products.test.ts`; `findDuplicatesWithAIAction` only writes the `item_merge_ai_suggestions` setting; Items page and a real Ask AI run: live check after deploy)
+- [x] insights: monthly totals equal the sum of expense transactions per Auckland month, and sub-category buckets sum to the same (spot-check with a SELECT) (live: SELECT per Auckland month 2025-03 1952.31/24, 2025-04 1699.90/18, 2026-12 50.68/1 equals `spendByMonth` on the same rows; `spendBySubCategory` buckets sum to 3702.89 = month total, not itemised 209.38 = receipt total − SELECT item sum 3493.51)
+- [x] backups: box status written on success and failure; laptop pull verified and restorable; sidebar shows both ages (box/laptop runs in Tasks 12-13; live `box.json` ok:true 2026-12-05 and `laptop.json` ok:true, both readable from inside `taxhacker_app_1` at `/app/data/backup-status`; sidebar verified by code + tests (`status.test.ts`, `read-status.test.ts`): live check after deploy)
+- [x] run full suite: `npm test`, `npm run typecheck:test`, `npx tsc --noEmit`, `npm run lint` (55 files / 753 tests pass; typecheck and tsc clean; lint 0 errors, 9 warnings all in files untouched by this plan's logic)
+- [x] verify every new pure module has a `*.test.ts` beside it (all 11 new pure modules under `lib/**`/`ai/**` have one; `lib/reextract-items.ts` is the DB/AI glue, not pure)
 
 ### Task 16: [Final] Update documentation
 - [ ] README.md: sub-category list, items check and re-extract, merge suggestions, insights, laptop backup pull
