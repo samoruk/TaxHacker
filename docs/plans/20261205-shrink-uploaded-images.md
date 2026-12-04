@@ -119,7 +119,7 @@
 
 ### Task 5: [Final] Update documentation
 - [x] ➕ (Codex review of fffba43, MINOR) converted rows share the original's digest, not the stored bytes: say "duplicate upload" instead of "same bytes" in the rebuild result label (`lib/items/rebuild.ts`, "Files with the same bytes as another file (left unhashed)") and on the backups page (`app/(app)/settings/backups/page.tsx`, "Files with the same bytes as another file:"); update any test asserting the old label
-- [ ] ➕ (Codex review of cec77e7, MINOR) `storeUploadedFiles` keeps every original buffer of the batch alive while sharp runs: hash each `File` without keeping its buffer (keep only the hash and the `File` through `dedupeBatch` and the bulk lookup), then read it again with `file.arrayBuffer()` during its own store turn; duplicate reporting unchanged
+- [x] ➕ (Codex review of cec77e7, MINOR) `storeUploadedFiles` keeps every original buffer of the batch alive while sharp runs: hash each `File` without keeping its buffer (keep only the hash and the `File` through `dedupeBatch` and the bulk lookup), then read it again with `file.arrayBuffer()` during its own store turn; duplicate reporting unchanged
 - [ ] add one line to `CLAUDE.md` under React & Next.js: uploaded single-page raster images are stored as WebP (2400 px max) by `storeUploadedFiles`; `contentHash` and `metadata.sourceHash` hold the original upload's digest
 - [ ] move this plan to `docs/plans/completed/`
 

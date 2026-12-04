@@ -58,14 +58,14 @@ export async function storeUploadedFiles({
   const skipped: SkippedUpload[] = []
   const stored: FileRecord[] = []
 
-  const incoming: { file: File; buffer: Buffer; hash: string }[] = []
+  // only the hash is kept here: each buffer is read again in its own store turn, so a batch never holds every original
+  const incoming: { file: File; hash: string }[] = []
   for (const entry of entries) {
     if (!(entry instanceof File)) {
       failed.push({ name: typeof entry === "string" ? entry : "unknown", error: "Invalid file" })
       continue
     }
-    const buffer = Buffer.from(await entry.arrayBuffer())
-    incoming.push({ file: entry, buffer, hash: sha256Hex(buffer) })
+    incoming.push({ file: entry, hash: sha256Hex(new Uint8Array(await entry.arrayBuffer())) })
   }
 
   const { unique, duplicates } = dedupeBatch(incoming)
@@ -76,7 +76,7 @@ export async function storeUploadedFiles({
   const known = new Map(knownFiles.map((owner) => [owner.contentHash, owner]))
   const owners = new Map<string, Owner>()
 
-  for (const { file, buffer, hash } of unique) {
+  for (const { file, hash } of unique) {
     const decision = uploadDecision(known.get(hash))
     if (!decision.store) {
       owners.set(hash, decision.owner)
@@ -87,6 +87,7 @@ export async function storeUploadedFiles({
     const fileId = randomUUID()
     let fullPath: string | null = null
     try {
+      const buffer = Buffer.from(await file.arrayBuffer())
       const shrunk = await shrinkImage({ buffer, filename: file.name, mimetype: file.type })
       const relativePath = await relativePathFor(fileId, shrunk.filename)
       fullPath = path.join(uploadsDirectory, relativePath)
