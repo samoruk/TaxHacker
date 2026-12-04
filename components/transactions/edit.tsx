@@ -13,6 +13,7 @@ import { format } from "date-fns"
 import { Loader2 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { startTransition, useActionState, useEffect, useMemo, useState } from "react"
+import { ItemsCheck } from "./items-check"
 import { TransactionItems2 } from "./transaction-items-table"
 import { TransactionItemFormValues } from "@/forms/transaction-items"
 import { isPackUnit } from "@/lib/items/parse"
@@ -192,7 +193,16 @@ export default function TransactionEditForm({
             defaultValue={formData[field.code as keyof typeof formData] ?? ""}
           />
         ))}
-      {items.length > 0 && <TransactionItems2 items={items} currencyCode={formData.currencyCode} />}
+      {items.length > 0 && (
+        <>
+          <ItemsCheck
+            totalCents={transaction.total}
+            itemTotals={items.map((item) => (typeof item.total === "number" ? item.total : null))}
+            currencyCode={formData.currencyCode}
+          />
+          <TransactionItems2 items={items} currencyCode={formData.currencyCode} />
+        </>
+      )}
 
       <div className="flex justify-between space-x-4 pt-6">
         <Button type="button" onClick={handleDelete} variant="destructive" disabled={isDeleting}>

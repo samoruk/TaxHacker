@@ -12,9 +12,11 @@ import { FormSelectProject } from "@/components/forms/select-project"
 import { FormSelectType } from "@/components/forms/select-type"
 import { FormInput, FormTextarea } from "@/components/forms/simple"
 import { DuplicateModal } from "@/components/transactions/duplicate-modal"
+import { ItemsCheck } from "@/components/transactions/items-check"
 import { ITEM_TEXT_LIMITS } from "@/forms/transaction-items"
 import { withConfirmDuplicate } from "@/lib/duplicates/confirm"
 import type { DuplicateCheck } from "@/lib/duplicates/match"
+import { majorToCents } from "@/lib/items/reconcile"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { AnalyzeJob, StoredAnalysis, useAnalyzeJob, useAnalyzeQueue } from "@/components/unsorted/analyze-queue"
@@ -205,6 +207,7 @@ export default function AnalyzeForm({
   const jobRef = useRef<AnalyzeJob>({ status: "idle" })
   const editedDuringJobRef = useRef<{ jobId?: number; codes: Set<string> }>({ codes: new Set() })
   const items = useMemo(() => parseItems(formData.items), [formData.items])
+  const itemTotals = useMemo(() => items.map((item) => majorToCents(item.total)), [items])
   const issuedDate = useMemo(
     () => new Date(isParseableDate(formData.issuedAt) ? formData.issuedAt : Date.now()),
     [formData.issuedAt]
@@ -449,6 +452,11 @@ export default function AnalyzeForm({
         {items.length > 0 && (
           <div className="flex flex-col gap-1">
             <span className="text-sm font-medium">{fieldMap.items?.name ?? "Items"}</span>
+            <ItemsCheck
+              totalCents={majorToCents(formData.total)}
+              itemTotals={itemTotals}
+              currencyCode={formData.currencyCode}
+            />
             <Table>
               <TableHeader>
                 <TableRow>

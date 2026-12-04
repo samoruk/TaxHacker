@@ -11,7 +11,7 @@ import { useState } from "react"
 type TransactionItems2Props = { items?: TransactionItemFormValues[]; currencyCode?: string | null }
 
 // Intl throws RangeError on an empty or non-ISO code (e.g. the seeded DOGE), so fall back to number plus literal code
-function formatItemAmount(cents: number, currencyCode?: string | null): string {
+export function formatItemAmount(cents: number, currencyCode?: string | null): string {
   const amount = (cents / 100).toFixed(2)
   if (!currencyCode) return amount
   try {

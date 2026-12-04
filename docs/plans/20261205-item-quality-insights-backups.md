@@ -180,13 +180,14 @@
 - Create: `components/transactions/items-check.tsx`
 - Modify: `components/unsorted/analyze-form.tsx`
 - Modify: `components/transactions/edit.tsx`
+- Modify: `components/transactions/transaction-items-table.tsx` (exports `formatItemAmount` for the check line)
 
-- [ ] create `reconcileItems` in `lib/items/reconcile.ts`
-- [ ] `ItemsCheck` component: one line "Items add up to $X, receipt total $Y, $Z missing/over" styled like the unsure-field flags; hidden for ok and no-items
-- [ ] analyze form computes the check from the form's current total and items (major units → cents once) and shows it above the items table
-- [ ] `edit.tsx` shows the same check above its items (the transaction page renders items there)
-- [ ] write tests for `reconcileItems`: exact, 2-cent rounding, small, mismatch both directions, discount lines, null total, null item total, no items
-- [ ] run tests, then check in `npm run dev`: analyze form and transaction page show the line - must pass before task 4
+- [x] create `reconcileItems` in `lib/items/reconcile.ts`
+- [x] `ItemsCheck` component: one line "Items add up to $X, receipt total $Y, $Z missing/over" styled like the unsure-field flags; hidden for ok and no-items
+- [x] analyze form computes the check from the form's current total and items (major units → cents once) and shows it above the items table
+- [x] `edit.tsx` shows the same check above its items (the transaction page renders items there)
+- [x] write tests for `reconcileItems`: exact, 2-cent rounding, small, mismatch both directions, discount lines, null total, null item total, no items
+- [x] run tests, then check in `npm run dev`: analyze form and transaction page show the line - must pass before task 4 (tests passed; dev check skipped - no local database/dev server)
 
 ### Task 4: "Items don't add up" list filter
 
