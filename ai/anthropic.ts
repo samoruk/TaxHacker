@@ -64,11 +64,20 @@ export async function analyzeWithAnthropic(
     console.log("Anthropic stop reason:", response.stop_reason, "model:", response.model)
     console.log("Anthropic tokens used:", response.usage)
 
+    const textOnly = attachments.length === 0
     if (response.stop_reason === "refusal") {
-      return { success: false, error: "The model declined to analyze this document" }
+      return {
+        success: false,
+        error: textOnly ? "The model declined to answer" : "The model declined to analyze this document",
+      }
     }
     if (response.stop_reason === "max_tokens") {
-      return { success: false, error: "The model response was truncated, try a document with fewer pages" }
+      return {
+        success: false,
+        error: textOnly
+          ? "The model response was truncated"
+          : "The model response was truncated, try a document with fewer pages",
+      }
     }
 
     const textBlock = response.content.find((block) => block.type === "text")
@@ -93,7 +102,8 @@ export async function analyzeWithAnthropic(
     }
     return {
       success: false,
-      error: error instanceof Error ? error.message : "Failed to analyze invoice",
+      error:
+        error instanceof Error ? error.message : attachments.length ? "Failed to analyze invoice" : "AI call failed",
     }
   }
 }

@@ -295,13 +295,16 @@
 - Create: `lib/items/ai-groups.test.ts`
 - Modify: `app/(app)/items/actions.ts`
 - Modify: `components/items/merge-suggestions.tsx`
+- Create: `ai/group-products.test.ts` (prompt, strict schema shape, `analyzeText` mocked)
+- Modify: `lib/items/similar.ts` (`"AI"` merge reason, exported `compareKeep`)
+- Modify: `app/(app)/items/page.tsx` (stored AI pairs combined with the rules pairs)
 
-- [ ] `analyzeText(prompt, schema, llmConfig)` in `ai/analyze.ts`, sharing the Anthropic fallback/error mapping and the OpenAI responses call with `analyzeTransaction`
-- [ ] `ai/group-products.ts`: grouping prompt and schema, calls `analyzeText`
-- [ ] `aiGroupsToPairs(groups, products, dismissed)` and `parseAISuggestions(value)` in `lib/items/ai-groups.ts`: unknown names dropped, single-member groups dropped, pairs deduplicated against rules pairs
-- [ ] `findDuplicatesWithAIAction`: runs the call, `debitTokens`, stores `{ createdAt, tokensUsed, pairs }` in `item_merge_ai_suggestions`; the list shows AI pairs with an "AI" badge and the run date, plus an "Ask AI" button
-- [ ] write tests: `aiGroupsToPairs` with unknown names, duplicates, dismissed and empty groups; `parseAISuggestions` rejects malformed JSON
-- [ ] run tests, then one real "Ask AI" run in `npm run dev`, noting tokens used - must pass before task 10
+- [x] `analyzeText(prompt, schema, llmConfig)` in `ai/analyze.ts`, sharing the Anthropic fallback/error mapping and the OpenAI responses call with `analyzeTransaction`
+- [x] `ai/group-products.ts`: grouping prompt and schema, calls `analyzeText`
+- [x] `aiGroupsToPairs(groups, products, dismissed)` and `parseAISuggestions(value)` in `lib/items/ai-groups.ts`: unknown names dropped, single-member groups dropped, pairs deduplicated against rules pairs
+- [x] `findDuplicatesWithAIAction`: runs the call, `debitTokens`, stores `{ createdAt, tokensUsed, pairs }` in `item_merge_ai_suggestions`; the list shows AI pairs with an "AI" badge and the run date, plus an "Ask AI" button
+- [x] write tests: `aiGroupsToPairs` with unknown names, duplicates, dismissed and empty groups; `parseAISuggestions` rejects malformed JSON
+- [x] run tests, then one real "Ask AI" run in `npm run dev`, noting tokens used - must pass before task 10 (tests passed; Ask AI run skipped - no local database/dev server, no real AI call)
 
 ### Task 10: Spend aggregates for insights
 

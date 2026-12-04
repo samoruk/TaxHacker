@@ -1,7 +1,7 @@
 import { ProductPack, ProductSummary } from "@/lib/items/aggregate"
 import { formatPack, productKey } from "@/lib/items/parse"
 
-export type MergeReason = "similar" | "contains"
+export type MergeReason = "similar" | "contains" | "AI"
 
 export type MergeSuggestion = { a: string; b: string; score: number; reason: MergeReason }
 
@@ -75,10 +75,13 @@ function time(date: Date | null): number {
   return date instanceof Date && !Number.isNaN(date.getTime()) ? date.getTime() : Number.NEGATIVE_INFINITY
 }
 
-// the kept name goes first: bought more often, then more recently
+// the kept name sorts first: bought more often, then more recently
+export function compareKeep(x: ProductSummary, y: ProductSummary): number {
+  return y.timesBought - x.timesBought || time(y.lastBought) - time(x.lastBought) || x.key.localeCompare(y.key)
+}
+
 function keepFirst(x: ProductSummary, y: ProductSummary): [ProductSummary, ProductSummary] {
-  const order = y.timesBought - x.timesBought || time(y.lastBought) - time(x.lastBought) || x.key.localeCompare(y.key)
-  return order <= 0 ? [x, y] : [y, x]
+  return compareKeep(x, y) <= 0 ? [x, y] : [y, x]
 }
 
 // keys can contain "|", so the pair identity is the JSON of the sorted tuple

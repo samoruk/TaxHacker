@@ -3,6 +3,12 @@ import { MergeSuggestions } from "@/components/items/merge-suggestions"
 import { RepeatBuys } from "@/components/items/repeat-buys"
 import { getCurrentUser } from "@/lib/auth"
 import { aggregateProducts, sortProductsBySpend } from "@/lib/items/aggregate"
+import {
+  combineSuggestions,
+  formatAIRun,
+  MERGE_AI_SUGGESTIONS_SETTING,
+  parseAISuggestions,
+} from "@/lib/items/ai-groups"
 import { planRepeatBuys } from "@/lib/items/repeat"
 import { describeSuggestions, MERGE_DISMISSED_SETTING, parseDismissed, suggestMerges } from "@/lib/items/similar"
 import { getSettings } from "@/models/settings"
@@ -21,7 +27,11 @@ export default async function ItemsPage(): Promise<React.ReactElement> {
   const products = sortProductsBySpend(aggregateProducts(rows), settings.default_currency ?? "")
   const repeatPlan = planRepeatBuys(rows, products, new Date())
   const dismissed = parseDismissed(settings[MERGE_DISMISSED_SETTING])
-  const mergeSuggestions = describeSuggestions(products, suggestMerges(products, dismissed))
+  const aiRun = parseAISuggestions(settings[MERGE_AI_SUGGESTIONS_SETTING])
+  const mergeSuggestions = describeSuggestions(
+    products,
+    combineSuggestions(suggestMerges(products, dismissed), aiRun?.pairs ?? [], dismissed)
+  )
 
   return (
     <>
@@ -34,7 +44,11 @@ export default async function ItemsPage(): Promise<React.ReactElement> {
 
       <main>
         <RepeatBuys plan={repeatPlan} />
-        <MergeSuggestions suggestions={mergeSuggestions} />
+        <MergeSuggestions
+          suggestions={mergeSuggestions}
+          aiRunLabel={aiRun ? formatAIRun(aiRun) : null}
+          canAskAI={products.length >= 2}
+        />
         {products.length > 0 ? (
           <ItemsTable products={products} />
         ) : (

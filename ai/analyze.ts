@@ -28,7 +28,24 @@ export async function analyzeTransaction(
   if (attachments.length === 0) {
     return { success: false, error: "No readable pages in this file" }
   }
+  return runStructuredCall(prompt, schema, attachments, llmConfig)
+}
 
+// text-only structured call (no document), e.g. grouping existing product names
+export async function analyzeText(
+  prompt: string,
+  schema: Record<string, unknown>,
+  llmConfig: LLMConfig
+): Promise<ActionState<AnalysisResult>> {
+  return runStructuredCall(prompt, schema, [], llmConfig)
+}
+
+async function runStructuredCall(
+  prompt: string,
+  schema: Record<string, unknown>,
+  attachments: AnalyzeAttachment[],
+  llmConfig: LLMConfig
+): Promise<ActionState<AnalysisResult>> {
   if (llmConfig.provider === "anthropic") {
     return analyzeWithAnthropic(prompt, schema, attachments, llmConfig.apiKey, llmConfig.model)
   }
@@ -48,19 +65,23 @@ export async function analyzeTransaction(
           role: "user",
           content: prompt,
         },
-        {
-          role: "user",
-          content: attachments.map((attachment) => ({
-            type: "input_image",
-            detail: "auto",
-            image_url: `data:${attachment.contentType};base64,${attachment.base64}`,
-          })),
-        },
+        ...(attachments.length
+          ? [
+              {
+                role: "user" as const,
+                content: attachments.map((attachment) => ({
+                  type: "input_image" as const,
+                  detail: "auto" as const,
+                  image_url: `data:${attachment.contentType};base64,${attachment.base64}`,
+                })),
+              },
+            ]
+          : []),
       ],
       text: {
         format: {
           type: "json_schema",
-          name: "transaction",
+          name: attachments.length ? "transaction" : "result",
           schema: schema,
           strict: true,
         },
@@ -79,7 +100,8 @@ export async function analyzeTransaction(
     console.error("AI Analysis error:", error)
     return {
       success: false,
-      error: error instanceof Error ? error.message : "Failed to analyze invoice",
+      error:
+        error instanceof Error ? error.message : attachments.length ? "Failed to analyze invoice" : "AI call failed",
     }
   }
 }

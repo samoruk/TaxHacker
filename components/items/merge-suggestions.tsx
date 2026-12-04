@@ -1,6 +1,6 @@
 "use client"
 
-import { dismissMergeAction, mergeProductsAction } from "@/app/(app)/items/actions"
+import { dismissMergeAction, findDuplicatesWithAIAction, mergeProductsAction } from "@/app/(app)/items/actions"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { productPath } from "@/lib/items/aggregate"
@@ -9,7 +9,10 @@ import Link from "next/link"
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
 
+const AI_BUSY = "ai"
+
 function reasonLabel({ reason, score }: Pick<MergeSuggestionView, "reason" | "score">): string {
+  if (reason === "AI") return "the AI grouped these names"
   return reason === "contains"
     ? "one name contains the other"
     : `similar names (${Math.round(score * 100)}% shared words)`
@@ -36,11 +39,33 @@ function Side({ label, side }: { label: string; side: MergeSide }): React.ReactE
   )
 }
 
-export function MergeSuggestions({ suggestions }: { suggestions: MergeSuggestionView[] }): React.ReactElement | null {
+export function MergeSuggestions({
+  suggestions,
+  aiRunLabel,
+  canAskAI,
+}: {
+  suggestions: MergeSuggestionView[]
+  aiRunLabel: string | null
+  canAskAI: boolean
+}): React.ReactElement | null {
   const [pending, startTransition] = useTransition()
   const [busy, setBusy] = useState<string | null>(null)
 
-  if (!suggestions.length) return null
+  if (!suggestions.length && !canAskAI) return null
+
+  const askAI = () => {
+    if (!confirm("Send your product names to the AI to find more duplicates? This uses AI tokens.")) return
+    setBusy(AI_BUSY)
+    startTransition(async () => {
+      const result = await findDuplicatesWithAIAction()
+      if (result.success && result.data) {
+        toast.success(`The AI suggested ${result.data.pairs} new pairs (${result.data.tokensUsed} tokens)`)
+      } else {
+        toast.error(result.error ?? "Failed to find duplicates with AI")
+      }
+      setBusy(null)
+    })
+  }
 
   const merge = (suggestion: MergeSuggestionView, from: MergeSide, into: MergeSide) => {
     setBusy(suggestion.id)
@@ -72,6 +97,14 @@ export function MergeSuggestions({ suggestions }: { suggestions: MergeSuggestion
       <p className="mt-2 text-sm text-muted-foreground">
         Merging moves every purchase to the kept name. New receipts can bring the other name back.
       </p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <span className="mr-auto text-sm text-muted-foreground">
+          {aiRunLabel ?? "The AI can look for duplicates the name rules miss. It only suggests, nothing is merged."}
+        </span>
+        <Button size="sm" variant="outline" disabled={pending && busy === AI_BUSY} onClick={askAI}>
+          {pending && busy === AI_BUSY ? "Asking AI..." : "Ask AI"}
+        </Button>
+      </div>
       <ul className="mt-2 divide-y">
         {suggestions.map((suggestion) => {
           const disabled = pending && busy === suggestion.id
@@ -82,7 +115,10 @@ export function MergeSuggestions({ suggestions }: { suggestions: MergeSuggestion
                 <Side label="B" side={suggestion.b} />
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="mr-auto text-sm text-muted-foreground">{reasonLabel(suggestion)}</span>
+                <span className="mr-auto flex items-center gap-2 text-sm text-muted-foreground">
+                  {suggestion.reason === "AI" && <Badge variant="secondary">AI</Badge>}
+                  {reasonLabel(suggestion)}
+                </span>
                 <Button size="sm" disabled={disabled} onClick={() => merge(suggestion, suggestion.b, suggestion.a)}>
                   Merge into A
                 </Button>
