@@ -297,9 +297,9 @@
 - [x] every new pure module under `lib/**` and `ai/**` has a `*.test.ts` beside it
 
 ### Task 14: [Final] Update documentation
-- [ ] README.md: data health page, AI usage and cost, prompt caching, compare models, budget
-- [ ] CLAUDE.md: AI calls go through `recordAiCall`; prices come from `ai/pricing.ts` (filled from the `claude-api` skill) plus the `ai_model_prices` override
-- [ ] move this plan to `docs/plans/completed/`
+- [x] README.md: data health page, AI usage and cost, prompt caching, compare models, budget
+- [x] CLAUDE.md: AI calls go through `recordAiCall`; prices come from `ai/pricing.ts` (filled from the `claude-api` skill) plus the `ai_model_prices` override
+- [x] move this plan to docs/plans/completed/ (done by the orchestrator after review)
 
 ## Post-Completion
 *Items requiring manual intervention or external systems - no checkboxes, informational only*

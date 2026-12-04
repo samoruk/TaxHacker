@@ -60,6 +60,14 @@ Analysis runs on OpenAI (`gpt-4o-mini`) or Anthropic Claude (default model `clau
 - the model flags header fields it is unsure about (merchant, date, total, ...) with a short reason above the Save button; editing the field or dismissing the flag clears it
 - **Receipt date order** under Settings → LLM (DD/MM/YYYY by default, or MM/DD, YYYY/MM/DD) tells the model how to read dates and asks for ISO dates back; a date that is not real, in the future, older than three years, or that looks like a swapped day and month is flagged for review
 
+#### AI usage, cost and model choice
+
+- every AI call (analyze, re-extract, Ask AI, compare) is recorded with its input, output and cache tokens and an estimated US$ cost, failed calls included; the cost is fixed when the call runs, so a later price change does not rewrite history
+- **AI usage** under Settings → LLM shows this month's calls, tokens, cost and share read from cache, the cost by kind, the last months, and the average tokens and cost per analysis for each model; **Insights** shows the AI cost of the chosen months
+- Anthropic prices are built in; **Model prices** under Settings → LLM overrides them or adds a price for a model that has none (OpenAI models start without one and show "no price set" until you enter it)
+- with Anthropic, analysis sends the prompt as a cached system block ahead of the images, so an **Analyze all** batch reads the instructions, fields, categories and known products from cache after the first calls; re-extract and compare are sent uncached
+- **Compare models** on a transaction with a file reads the receipt again with another model (only providers with a key are offered) and lines up merchant, date, total, currency, item count and items vs total against the saved values, with that call's tokens and cost; it saves nothing but the usage row
+
 #### Line items, prices and duplicates
 
 These features are aimed at grocery receipts and work with line items (the `items` field; new accounts get it with a prompt).
@@ -71,7 +79,7 @@ These features are aimed at grocery receipts and work with line items (the `item
 - **Export line items (CSV)** in the export dialog writes one row per item with the same filters as the transactions export, including pack and price per kg/L/each
 - uploading a file whose bytes are already stored is refused with a link to the existing file; saving a transaction that matches an existing one (same currency, total within a cent, date within a day, similar merchant) shows both and asks "Save anyway" or "Cancel"
 - **Take photo** (phones only) opens the camera, downscales the shot in the browser and uploads it straight to Unsorted, so the photo does not stay in the phone's gallery
-- **Rebuild item data** under Settings → Backups creates item rows for older transactions that have items only in their extra data, fills missing product names, packs and unit prices, moves sub-categories onto the fixed list, and hashes old files for the duplicate check; backups now include line items, and a restore runs the rebuild afterwards
+- **Rebuild item data** under Settings → Backups creates item rows for older transactions that have items only in their extra data, fills missing product names and packs, fills a missing unit price from total ÷ quantity, moves sub-categories onto the fixed list, and hashes old files for the duplicate check; backups now include line items, and a restore runs the rebuild afterwards
 
 #### Item checks and product names
 
@@ -152,6 +160,18 @@ When the app runs on the box setup in [deploy/box/README.md](deploy/box/README.m
 - spend by sub-category and by store; a "not itemised" bar holds each receipt's total minus its line items, so the bars add up to the spend
 - price changes on repeat buys: products bought on at least two different days, first vs last price per kg/L/each, with the median change and the biggest moves up and down
 - a dashboard card shows this month's spend and receipts against last month and links to Insights
+
+**Settings → Budget** sets one monthly grocery budget and optional budgets per sub-category (empty means no budget).
+
+- the dashboard card shows spend against the monthly budget with a mark where an even pace would be today, the amount left or over, a status (under pace, on pace, ahead of pace, over budget) and the projected month end; each sub-category budget gets its own smaller bar
+- Insights draws the budget line on the spend-per-month chart and marks the months over it; with a single month picked, the sub-category bars show their budgets
+
+### `9` Data health
+
+**Data health** in the sidebar lists the data problems on one page, one card per check, each linking to where it is fixed; the sidebar badge counts the open problems.
+
+- problems: items that don't add up to the receipt total, files without a transaction, odd dates (after the day the receipt was added or more than three years before it), files waiting in Unsorted for more than 7 days
+- for information: items off the total by up to $1 (the **Items off by up to $1** filter in transactions), merchant spellings of the same store, possible duplicate items, items in "other", and items without a unit price that **Rebuild item data** can fill
 
 ## 🛳 Deploying or Self-hosting
 

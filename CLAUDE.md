@@ -35,3 +35,7 @@
 - Item writes go through `enrichItems`; restored rows skip it and are normalised by the `rebuildItemData` run after a restore
 - An items-only write keeps the rest of `extra`: use `replaceTransactionItems` / `mergeExtraItems`, not `updateTransaction`
 - Backup status files live in `data/backup-status/` (next to uploads, never inside); deploy scripts write them, the app only reads
+- Every AI call, failed ones with usage included, goes through `recordAiCall` (`lib/analyze-file.ts`): it debits tokens and writes the `ai_usage` row
+- Model prices come from `MODEL_PRICES` in `ai/pricing.ts` (Anthropic entries from the `claude-api` skill, never from memory) plus the `ai_model_prices` setting override
+- Anthropic prompt caching (`cache: true`) is only for kind `analyze`; other kinds send prompts uncached
+- The health badge in `app/(app)/layout.tsx` must never throw: its count is wrapped so a failing check hides the badge
