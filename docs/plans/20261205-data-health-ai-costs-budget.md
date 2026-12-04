@@ -132,10 +132,10 @@
 - Create: `ai/pricing.ts`
 - Create: `ai/pricing.test.ts`
 
-- [ ] load the `claude-api` skill and fill `MODEL_PRICES` for the current Anthropic models (Opus, Sonnet, Haiku of the 5 family at least) with input, output, cache read and cache write prices
-- [ ] `priceFor(model, overrides)`, `costMicroUsd(usage, price)`, `parsePriceOverrides(value)`
-- [ ] write tests: exact match, dated id match for both `-YYYYMMDD` and `-YYYY-MM-DD`, override wins, unknown model → null, cost rounding, cache tokens priced separately, garbage overrides dropped
-- [ ] run tests - must pass before task 4
+- [x] load the `claude-api` skill and fill `MODEL_PRICES` for the current Anthropic models (Opus, Sonnet, Haiku of the 5 family at least) with input, output, cache read and cache write prices
+- [x] `priceFor(model, overrides)`, `costMicroUsd(usage, price)`, `parsePriceOverrides(value)`
+- [x] write tests: exact match, dated id match for both `-YYYYMMDD` and `-YYYY-MM-DD`, override wins, unknown model → null, cost rounding, cache tokens priced separately, garbage overrides dropped
+- [x] run tests - must pass before task 4
 
 ### Task 4: Record every AI call
 
