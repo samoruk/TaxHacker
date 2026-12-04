@@ -78,7 +78,7 @@ async function storeFileAnalysis(fileId: string, userId: string, analysis: FileA
 }
 
 // runs after the result is stored and never throws: a failed debit must not lose a result the user already paid for
-async function debitTokens(userId: string, tokensUsed: number): Promise<void> {
+export async function debitTokens(userId: string, tokensUsed: number): Promise<void> {
   if (tokensUsed <= 0) return
   try {
     await updateUser(userId, { tokenBalance: { decrement: tokensUsed } })

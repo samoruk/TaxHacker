@@ -6,6 +6,24 @@ export const ITEMS_RECONCILE_SENTENCE =
   "In items, list every line of the receipt, including discounts and promo savings " +
   "(negative total, subCategory discount) and fees (subCategory fees), so the item totals add up to the receipt total."
 
+export function buildItemsOnlyPrompt(
+  itemsPrompt: string,
+  totalCents: number | null,
+  currencyCode: string | null
+): string {
+  const parts = [
+    "Read the attached receipt and return only its line items.",
+    `items: ${itemsPrompt}`,
+    "Give every quantity and money amount as a plain number in major units, e.g. 4.99, never in cents.",
+  ]
+  if (totalCents !== null) {
+    const currency = currencyCode ? ` ${currencyCode}` : ""
+    parts.push(`The receipt total is ${(totalCents / 100).toFixed(2)}${currency}.`)
+  }
+  parts.push(ITEMS_RECONCILE_SENTENCE)
+  return parts.join("\n\n")
+}
+
 export function dateOrderSentence(order: DateOrder): string {
   return `Dates on these documents are written ${DATE_ORDER_LABELS[order]}; return every date as ISO YYYY-MM-DD.`
 }

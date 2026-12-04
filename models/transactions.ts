@@ -8,8 +8,9 @@ import {
 } from "@/lib/duplicates/match"
 import { appendFileIds, removeFileId } from "@/lib/files/claim"
 import { filesFreedByDelete, listedFileIds } from "@/lib/files/hash-holder"
-import { EnrichedItem, enrichItems } from "@/lib/items/enrich"
+import { enrichItems } from "@/lib/items/enrich"
 import { mismatchedTransactionIds } from "@/lib/items/reconcile"
+import { toItemRow } from "@/lib/items/replace"
 import { BulkPatch, planBulkUpdate } from "@/lib/transactions/bulk-patch"
 import { Field, Prisma, Transaction } from "@prisma/client"
 import { cache } from "react"
@@ -132,21 +133,6 @@ export const getTransactionById = cache(
     })
   }
 )
-
-function toItemRow(item: EnrichedItem): Prisma.TransactionItemCreateWithoutTransactionInput {
-  return {
-    name: item.name,
-    description: item.description,
-    subCategory: item.subCategory,
-    quantity: item.quantity ?? undefined,
-    unit: item.unit,
-    unitPrice: item.unitPrice,
-    total: item.total,
-    productName: item.productName,
-    packSize: item.packSize,
-    packUnit: item.packUnit,
-  }
-}
 
 export const createTransaction = async (
   userId: string,

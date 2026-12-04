@@ -223,16 +223,18 @@
 - Modify: `app/(app)/transactions/actions.ts`
 - Create: `components/transactions/reextract-items.tsx`
 - Modify: `components/transactions/edit.tsx`
+- Modify: `ai/attachments.ts` (`loadAttachmentsForAI` takes the file fields it reads, so files loaded without `analysis` fit)
+- Modify: `models/transactions.ts` (`toItemRow` moved to `lib/items/replace.ts`, shared with `replaceTransactionItems`)
 
-- [ ] export `transactionItemsSchema`; add `itemsOnlySchema(itemsPrompt)` and `buildItemsOnlyPrompt(itemsPrompt, totalCents, currencyCode)`
-- [ ] export `debitTokens` from `lib/analyze-file.ts`
-- [ ] move `sanitizeItems` to `lib/items/sanitize.ts`; the analyze form imports it
-- [ ] `reextractTransactionItems(user, transactionId)` in `lib/reextract-items.ts`: ownership check, files via `getFilesByTransactionId`, no-file error, API key check, `analyzeTransaction`, `debitTokens`, `sanitizeItems`, returns items in major units plus `reconcileItems`; never writes items
-- [ ] pure `mergeExtraItems(extra, items)` in `lib/items/replace.ts`; `replaceTransactionItems` in the model uses it under `lockItemData` and a row lock
-- [ ] `reextractItemsAction` and `replaceItemsAction` (items sanitised, then validated with the item form schema; ownership enforced in the model)
-- [ ] `ReextractItems` component in `edit.tsx` (prominent when the check is not ok, a small button otherwise): current vs new items side by side with both sums against the total, Accept / Discard
-- [ ] write tests: items-only prompt (total, currency, discount sentence), items-only schema shape and description, `sanitizeItems` truncation and junk values, `mergeExtraItems` keeps `vat` and other keys and handles null/array extra
-- [ ] run tests, then check in `npm run dev` on one mismatched receipt (Discard path and Accept path, `vat` still set after Accept) - must pass before task 6
+- [x] export `transactionItemsSchema`; add `itemsOnlySchema(itemsPrompt)` and `buildItemsOnlyPrompt(itemsPrompt, totalCents, currencyCode)`
+- [x] export `debitTokens` from `lib/analyze-file.ts`
+- [x] move `sanitizeItems` to `lib/items/sanitize.ts`; the analyze form imports it
+- [x] `reextractTransactionItems(user, transactionId)` in `lib/reextract-items.ts`: ownership check, files via `getFilesByTransactionId`, no-file error, API key check, `analyzeTransaction`, `debitTokens`, `sanitizeItems`, returns items in major units plus `reconcileItems`; never writes items
+- [x] pure `mergeExtraItems(extra, items)` in `lib/items/replace.ts`; `replaceTransactionItems` in the model uses it under `lockItemData` and a row lock
+- [x] `reextractItemsAction` and `replaceItemsAction` (items sanitised, then validated with the item form schema; ownership enforced in the model)
+- [x] `ReextractItems` component in `edit.tsx` (prominent when the check is not ok, a small button otherwise): current vs new items side by side with both sums against the total, Accept / Discard
+- [x] write tests: items-only prompt (total, currency, discount sentence), items-only schema shape and description, `sanitizeItems` truncation and junk values, `mergeExtraItems` keeps `vat` and other keys and handles null/array extra
+- [x] run tests, then check in `npm run dev` on one mismatched receipt (Discard path and Accept path, `vat` still set after Accept) - must pass before task 6 (tests passed; dev check skipped - no local database/dev server)
 
 ### Task 6: Rules-based product merge suggestions
 

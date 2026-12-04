@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { buildLLMPrompt, dateOrderSentence, ITEMS_RECONCILE_SENTENCE } from "@/ai/prompt"
+import { buildItemsOnlyPrompt, buildLLMPrompt, dateOrderSentence, ITEMS_RECONCILE_SENTENCE } from "@/ai/prompt"
 import { Field } from "@prisma/client"
 
 function field(code: string, llm_prompt: string | null, isVisibleInAnalysis = true): Field {
@@ -44,5 +44,27 @@ describe("buildLLMPrompt", () => {
   it("leaves the items sentence out when items are not extracted", () => {
     expect(buildLLMPrompt("{fields}", fields)).not.toContain(ITEMS_RECONCILE_SENTENCE)
     expect(buildLLMPrompt("{fields}", [...fields, field("items", null)])).not.toContain(ITEMS_RECONCILE_SENTENCE)
+  })
+})
+
+describe("buildItemsOnlyPrompt", () => {
+  it("states the receipt total in major units with the currency", () => {
+    const prompt = buildItemsOnlyPrompt("line items", 12345, "NZD")
+    expect(prompt).toContain("The receipt total is 123.45 NZD.")
+    expect(prompt).toContain("items: line items")
+  })
+
+  it("leaves the currency out when unknown and the total out when null", () => {
+    expect(buildItemsOnlyPrompt("line items", 500, null)).toContain("The receipt total is 5.00.")
+    expect(buildItemsOnlyPrompt("line items", null, "NZD")).not.toContain("receipt total is")
+  })
+
+  it("asks for discounts and fees as their own lines once", () => {
+    const prompt = buildItemsOnlyPrompt("line items", 1000, "NZD")
+    expect(prompt.split(ITEMS_RECONCILE_SENTENCE)).toHaveLength(2)
+  })
+
+  it("asks for major units, not cents", () => {
+    expect(buildItemsOnlyPrompt("line items", 1000, "NZD")).toContain("never in cents")
   })
 })

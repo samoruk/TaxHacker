@@ -15,7 +15,9 @@ import {
   planSubCategoryRemap,
   SubCategoryRemap,
 } from "@/lib/items/rebuild"
+import { enrichItems } from "@/lib/items/enrich"
 import { ItemSum } from "@/lib/items/reconcile"
+import { mergeExtraItems, toItemRow } from "@/lib/items/replace"
 import { chunk } from "@/lib/utils"
 import { Prisma, TransactionItem, User } from "@prisma/client"
 import { readFile } from "fs/promises"
@@ -149,6 +151,31 @@ export const renameProduct = async (
     },
     { timeout: 60_000 }
   )
+}
+
+// items arrive in cents (form schema already applied); the rest of extra is kept, unlike updateTransaction
+export const replaceTransactionItems = async (
+  userId: string,
+  transactionId: string,
+  items: unknown[]
+): Promise<{ success: true; data: { items: number } } | { success: false; error: string }> => {
+  return await prisma.$transaction(async (tx) => {
+    await lockItemData(tx, userId)
+    const rows = await tx.$queryRaw<{ extra: Prisma.JsonValue }[]>`
+      SELECT extra FROM transactions WHERE id = ${transactionId}::uuid AND user_id = ${userId}::uuid FOR UPDATE
+    `
+    if (rows.length === 0) return { success: false, error: "Transaction not found" }
+
+    const enriched = enrichItems(items)
+    await tx.transaction.update({
+      where: { id: transactionId, userId },
+      data: {
+        extra: mergeExtraItems(rows[0].extra, enriched) as Prisma.InputJsonObject,
+        items: { deleteMany: {}, create: enriched.map(toItemRow) },
+      },
+    })
+    return { success: true, data: { items: enriched.length } }
+  })
 }
 
 export const createTransactionItem = async (

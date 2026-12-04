@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { fieldsToJsonSchema } from "@/ai/schema"
+import { fieldsToJsonSchema, itemsOnlySchema, transactionItemsSchema } from "@/ai/schema"
 import { SUB_CATEGORIES } from "@/lib/items/sub-categories"
 import { Field } from "@prisma/client"
 
@@ -60,5 +60,23 @@ describe("fieldsToJsonSchema items", () => {
   it("leaves items out when the field has no prompt", () => {
     const schema = fieldsToJsonSchema([{ ...field("items", ""), llm_prompt: null } as Field])
     expect(schema.properties).not.toHaveProperty("items")
+  })
+})
+
+describe("itemsOnlySchema", () => {
+  it("wraps the item array as the only required property", () => {
+    const schema = itemsOnlySchema("every line item")
+    expect(schema.type).toBe("object")
+    expect(schema.required).toEqual(["items"])
+    expect(schema.additionalProperties).toBe(false)
+    expect(Object.keys(schema.properties)).toEqual(["items"])
+  })
+
+  it("takes the description from the items prompt and keeps the full item shape", () => {
+    const { items } = itemsOnlySchema("every line item").properties
+    expect(items.description).toBe("every line item")
+    expect(items).toEqual(transactionItemsSchema("every line item"))
+    const full = fieldsToJsonSchema([field("items", "every line item", "array")]).properties.items
+    expect(items).toEqual(full)
   })
 })

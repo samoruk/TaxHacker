@@ -11,7 +11,10 @@ export type AnalyzeAttachment = {
   base64: string
 }
 
-export const loadAttachmentsForAI = async (user: User, file: File): Promise<AnalyzeAttachment[]> => {
+export const loadAttachmentsForAI = async (
+  user: User,
+  file: Pick<File, "path" | "filename" | "mimetype">
+): Promise<AnalyzeAttachment[]> => {
   const fullFilePath = await fullPathForFile(user, file)
   if (!fullFilePath) {
     throw new Error("File path is outside the attachments area")

@@ -14,7 +14,7 @@ export function uncertainFieldCodes(fields: Field[]): string[] {
 }
 
 // nullable members are anyOf with a separate null branch, the shape both OpenAI strict mode and Anthropic accept
-function transactionItemsSchema(description: string) {
+export function transactionItemsSchema(description: string) {
   return {
     type: "array",
     description,
@@ -52,6 +52,16 @@ function transactionItemsSchema(description: string) {
       required: ["name", "subCategory", "quantity", "unit", "total", "productName", "packSize", "packUnit"],
       additionalProperties: false,
     },
+  }
+}
+
+// re-extract asks for the items alone, so the header fields cannot drift from what the user saved
+export function itemsOnlySchema(itemsPrompt: string) {
+  return {
+    type: "object",
+    properties: { items: transactionItemsSchema(itemsPrompt) },
+    required: ["items"],
+    additionalProperties: false,
   }
 }
 

@@ -14,6 +14,7 @@ import { Loader2 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { startTransition, useActionState, useEffect, useMemo, useState } from "react"
 import { ItemsCheck } from "./items-check"
+import { ReextractItems } from "./reextract-items"
 import { TransactionItems2 } from "./transaction-items-table"
 import { TransactionItemFormValues } from "@/forms/transaction-items"
 import { isPackUnit } from "@/lib/items/parse"
@@ -80,6 +81,8 @@ export default function TransactionEditForm({
     : Array.isArray(extraItems)
       ? (extraItems as TransactionItemFormValues[])
       : []
+
+  const hasFiles = Array.isArray(transaction.files) && transaction.files.length > 0
 
   const fieldMap = useMemo(() => {
     return fields.reduce(
@@ -202,6 +205,18 @@ export default function TransactionEditForm({
           />
           <TransactionItems2 items={items} currencyCode={formData.currencyCode} />
         </>
+      )}
+      {hasFiles && (
+        <ReextractItems
+          transactionId={transaction.id}
+          totalCents={transaction.total}
+          currencyCode={formData.currencyCode}
+          currentItems={items.map((item) => ({
+            name: item.name,
+            subCategory: item.subCategory,
+            totalCents: typeof item.total === "number" ? item.total : null,
+          }))}
+        />
       )}
 
       <div className="flex justify-between space-x-4 pt-6">

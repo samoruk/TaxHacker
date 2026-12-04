@@ -13,10 +13,10 @@ import { FormSelectType } from "@/components/forms/select-type"
 import { FormInput, FormTextarea } from "@/components/forms/simple"
 import { DuplicateModal } from "@/components/transactions/duplicate-modal"
 import { ItemsCheck } from "@/components/transactions/items-check"
-import { ITEM_TEXT_LIMITS } from "@/forms/transaction-items"
 import { withConfirmDuplicate } from "@/lib/duplicates/confirm"
 import type { DuplicateCheck } from "@/lib/duplicates/match"
 import { majorToCents } from "@/lib/items/reconcile"
+import { sanitizeItems } from "@/lib/items/sanitize"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { AnalyzeJob, StoredAnalysis, useAnalyzeJob, useAnalyzeQueue } from "@/components/unsorted/analyze-queue"
@@ -69,31 +69,6 @@ function displayText(value: unknown): string {
 
 function isParseableDate(value: unknown): value is string {
   return typeof value === "string" && !isNaN(Date.parse(value))
-}
-
-function truncateText(value: unknown, limit: number): string | undefined {
-  return typeof value === "string" ? value.slice(0, limit) : undefined
-}
-
-// items are read-only here, so anything the save schema would reject is fixed up instead of failing Save
-function sanitizeItems(value: unknown): AnalyzedItem[] {
-  if (!Array.isArray(value)) return []
-  return value.flatMap((item) => {
-    if (!item || typeof item !== "object" || Array.isArray(item)) return []
-    const { name, description, subCategory, unit, productName, ...rest } = item as Record<string, unknown>
-    const trimmedName = typeof name === "string" ? name.trim().slice(0, ITEM_TEXT_LIMITS.name) : ""
-    if (!trimmedName) return []
-    return [
-      {
-        ...rest,
-        name: trimmedName,
-        description: truncateText(description, ITEM_TEXT_LIMITS.description),
-        subCategory: truncateText(subCategory, ITEM_TEXT_LIMITS.subCategory),
-        unit: truncateText(unit, ITEM_TEXT_LIMITS.unit),
-        productName: truncateText(productName, ITEM_TEXT_LIMITS.productName),
-      },
-    ]
-  })
 }
 
 function isUncertainField(value: unknown): value is UncertainField {

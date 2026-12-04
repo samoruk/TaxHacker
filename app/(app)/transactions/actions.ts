@@ -1,5 +1,6 @@
 "use server"
 
+import { transactionItemFormSchema } from "@/forms/transaction-items"
 import { transactionFormSchema } from "@/forms/transactions"
 import { ActionState } from "@/lib/actions"
 import { getCurrentUser } from "@/lib/auth"
@@ -12,9 +13,12 @@ import {
 import { DUPLICATE_FOUND, splitConfirmDuplicate } from "@/lib/duplicates/confirm"
 import { discardStoredFiles, storeUploadedFiles } from "@/lib/files/upload"
 import { UploadResult, uploadOutcome } from "@/lib/files/upload-result"
+import { sanitizeItems } from "@/lib/items/sanitize"
+import { ReextractedItems, reextractTransactionItems } from "@/lib/reextract-items"
 import { bulkUpdateSchema } from "@/lib/transactions/bulk-patch"
 import { updateField } from "@/models/fields"
 import { unlinkStoredFile } from "@/models/files"
+import { replaceTransactionItems } from "@/models/transaction-items"
 import {
   appendTransactionFiles,
   bulkDeleteTransactions,
@@ -30,6 +34,7 @@ import {
 import { updateUser } from "@/models/users"
 import { Transaction, User } from "@prisma/client"
 import { revalidatePath } from "next/cache"
+import { z } from "zod"
 
 // the rows are already committed, so a failure here is logged instead of reporting the delete as failed
 async function unlinkDeletedFiles(user: User, files: { path: string }[]): Promise<void> {
@@ -91,6 +96,45 @@ export async function saveTransactionAction(
   } catch (error) {
     console.error("Failed to update transaction:", error)
     return { success: false, error: "Failed to save transaction" }
+  }
+}
+
+// read-only: the AI result is shown beside the current items and only replaceItemsAction writes
+export async function reextractItemsAction(transactionId: string): Promise<ActionState<ReextractedItems>> {
+  try {
+    const user = await getCurrentUser()
+    return await reextractTransactionItems(user, transactionId)
+  } catch (error) {
+    console.error("Failed to re-extract items:", error)
+    return { success: false, error: "Failed to re-extract items" }
+  }
+}
+
+export async function replaceItemsAction(
+  transactionId: string,
+  items: unknown
+): Promise<ActionState<{ items: number }>> {
+  try {
+    const user = await getCurrentUser()
+    const sanitized = sanitizeItems(items)
+    // an empty extraction would silently wipe the receipt's items
+    if (sanitized.length === 0) return { success: false, error: "No items to save" }
+
+    const validated = z.array(transactionItemFormSchema).safeParse(sanitized)
+    if (!validated.success) {
+      return { success: false, error: validated.error.issues.map((issue) => issue.message).join("; ") }
+    }
+
+    const result = await replaceTransactionItems(user.id, transactionId, validated.data)
+    if (!result.success) return { success: false, error: result.error }
+
+    revalidatePath("/transactions")
+    revalidatePath(`/transactions/${transactionId}`)
+    revalidatePath("/items", "layout")
+    return { success: true, data: result.data }
+  } catch (error) {
+    console.error("Failed to replace items:", error)
+    return { success: false, error: "Failed to save the new items" }
   }
 }
 
