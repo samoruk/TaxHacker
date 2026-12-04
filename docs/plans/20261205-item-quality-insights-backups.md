@@ -361,12 +361,13 @@
 - Create: `deploy/laptop/register-task.ps1`
 - Create: `deploy/laptop/README.md`
 
-- [ ] `pull-backup.ps1` per Technical Details: newest unpulled day, hash lists over ssh, hardlinks for unchanged uploads, tar stream for the rest, images by new name only, full sha256 verification, rename, retention, `laptop.json` on the box, log line per run; `-WhatIf` lists what it would do
-- [ ] failure leaves no `<day>` folder, writes `ok:false` to `laptop.json`, exits non-zero
-- [ ] `-Assemble <day> -To <dir>` mode
-- [ ] `register-task.ps1`: daily 09:00, run only when logged on, StartWhenAvailable, pwsh with the script and destination; `icacls` on the destination
-- [ ] README: what is pulled, disk use, how to assemble and restore (`bash restore.sh <dir>`), how to change destination
-- [ ] checks: `-WhatIf` over fabricated day folders proves retention; one real pull (second run hardlinks unchanged uploads); a corrupted copy fails verification; an assembled day copied to a scratch folder on the box passes `restore.sh <dir>` without `--yes` (verify-only)
+- [x] `pull-backup.ps1` per Technical Details: newest unpulled day, hash lists over ssh, hardlinks for unchanged uploads, tar stream for the rest, images by new name only, full sha256 verification, rename, retention, `laptop.json` on the box, log line per run; `-WhatIf` lists what it would do
+- [x] failure leaves no `<day>` folder, writes `ok:false` to `laptop.json`, exits non-zero
+- [x] `-Assemble <day> -To <dir>` mode
+- [x] `register-task.ps1`: daily 09:00, run only when logged on, StartWhenAvailable, pwsh with the script and destination; `icacls` on the destination
+- [x] README: what is pulled, disk use, how to assemble and restore (`bash restore.sh <dir>`), how to change destination
+- [x] checks: `-WhatIf` over fabricated day folders proves retention; one real pull (second run hardlinks unchanged uploads); a corrupted copy fails verification; an assembled day copied to a scratch folder on the box passes `restore.sh <dir>` without `--yes` (verify-only) (all against test destinations; task registration only checked with `-WhatIf`)
+- [x] ➕ `-Day <day>` pulls a given day and `-Verify <day>` re-checks a pulled day; each day keeps `FILES.sha256` (every pulled file, usable with `sha256sum -c` on the box)
 
 ### Task 14: Backup age in the sidebar
 
