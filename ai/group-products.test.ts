@@ -61,6 +61,17 @@ describe("groupProducts", () => {
     })
   })
 
+  it("a failed result never yields groups, even when its output has some", async () => {
+    analyzeText.mockResolvedValue({
+      success: false,
+      error: "The model response was truncated",
+      data: { output: { groups: [{ canonical: "A", members: ["A", "B"] }] }, tokensUsed: 321, usage, model: "m" },
+    })
+    const result = await groupProducts(["A", "B"], llmConfig)
+    expect(result.success).toBe(false)
+    expect(result.data?.groups).toEqual([])
+  })
+
   it("passes a provider error through", async () => {
     analyzeText.mockResolvedValue({ success: false, error: "Anthropic API key is invalid" })
     expect(await groupProducts(["A", "B"], llmConfig)).toEqual({

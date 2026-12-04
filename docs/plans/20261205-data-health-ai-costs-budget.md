@@ -146,11 +146,12 @@
 - Create: `lib/ai-usage/record.ts`
 - Create: `lib/ai-usage/record.test.ts`
 
-- [ ] pure `usageRow(userId, kind, provider, result, price)` in `lib/ai-usage/record.ts` builds the row (ok flag, model fallback to the requested model, cost or null)
-- [ ] `recordAiCall(userId, kind, provider, result)` (exported from `lib/analyze-file.ts` or a new non-`"use server"` module): debits tokens as `debitTokens` did, reads `ai_model_prices`, writes the row; never throws (logs), like `debitTokens`
-- [ ] replace the three `debitTokens` call sites with `recordAiCall` and the right kind; remove `debitTokens` when unused
-- [ ] write tests for `usageRow`: success, failure with usage, failure without usage (no row), unknown price, fallback model id
-- [ ] run tests - must pass before task 5
+- [x] pure `usageRow(userId, kind, provider, result, price)` in `lib/ai-usage/record.ts` builds the row (ok flag, model fallback to the requested model, cost or null)
+- [x] `recordAiCall(userId, kind, provider, result)` (exported from `lib/analyze-file.ts` or a new non-`"use server"` module): debits tokens as `debitTokens` did, reads `ai_model_prices`, writes the row; never throws (logs), like `debitTokens`
+- [x] replace the three `debitTokens` call sites with `recordAiCall` and the right kind; remove `debitTokens` when unused
+- [x] ➕ failed results now carry `data` (Task 2): check every reader of an AI result (`lib/analyze-file.ts`, `lib/reextract-items.ts`, `app/(app)/items/actions.ts`, `lib/items/ai-groups.ts`, components reading analysis results) branches on `success`, never on `data` being present, so a failure never saves `output: {}`; add a test where one is pure
+- [x] write tests for `usageRow`: success, failure with usage, failure without usage (no row), unknown price, fallback model id
+- [x] run tests - must pass before task 5
 
 ### Task 5: Anthropic prompt caching
 

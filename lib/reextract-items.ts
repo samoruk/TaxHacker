@@ -5,7 +5,7 @@ import { llmProviderName } from "@/ai/llm-defaults"
 import { buildItemsOnlyPrompt } from "@/ai/prompt"
 import { itemsOnlySchema } from "@/ai/schema"
 import { ActionState } from "@/lib/actions"
-import { debitTokens } from "@/lib/analyze-file"
+import { recordAiCall } from "@/lib/analyze-file"
 import config from "@/lib/config"
 import { recentProductNames } from "@/lib/items/aggregate"
 import { majorToCents, reconcileItems, ReconcileResult } from "@/lib/items/reconcile"
@@ -69,7 +69,7 @@ export async function reextractTransactionItems(
     recentProductNames(productRows)
   )
   const results = await analyzeTransaction(prompt, itemsOnlySchema(itemsPrompt), attachments, llmConfig)
-  await debitTokens(user.id, results.data?.tokensUsed ?? 0)
+  await recordAiCall(user.id, "reextract", llmConfig, results)
   if (!results.success || !results.data) {
     return { success: false, error: results.error }
   }

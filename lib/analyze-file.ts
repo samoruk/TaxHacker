@@ -2,12 +2,16 @@ import { AnalysisOutput, AnalysisResult, analyzeTransaction } from "@/ai/analyze
 import { AnalyzeAttachment, loadAttachmentsForAI } from "@/ai/attachments"
 import { getLLMConfig } from "@/ai/llm-config"
 import { llmProviderName, LLMProvider } from "@/ai/llm-defaults"
+import { AI_MODEL_PRICES_SETTING, parsePriceOverrides } from "@/ai/pricing"
 import { buildLLMPrompt } from "@/ai/prompt"
 import { fieldsToJsonSchema, uncertainFieldCodes } from "@/ai/schema"
 import { ActionState } from "@/lib/actions"
+import { AiCallResult, RequestedModel, usageRow } from "@/lib/ai-usage/record"
+import { AiUsageKind } from "@/lib/ai-usage/row"
 import config from "@/lib/config"
 import { applyIssuedAtChecks, parseDateOrder } from "@/lib/dates/check-issued-at"
 import { recentProductNames } from "@/lib/items/aggregate"
+import { createAiUsage } from "@/models/ai-usage"
 import { getCategories } from "@/models/categories"
 import { DEFAULT_PROMPT_ANALYSE_NEW_FILE } from "@/models/defaults"
 import { getFields } from "@/models/fields"
@@ -79,13 +83,27 @@ async function storeFileAnalysis(fileId: string, userId: string, analysis: FileA
   return null
 }
 
-// runs after the result is stored and never throws: a failed debit must not lose a result the user already paid for
-export async function debitTokens(userId: string, tokensUsed: number): Promise<void> {
-  if (tokensUsed <= 0) return
+// runs after the result is stored and never throws: a failed debit or usage write must not lose a paid-for result
+export async function recordAiCall(
+  userId: string,
+  kind: AiUsageKind,
+  requested: RequestedModel,
+  result: AiCallResult
+): Promise<void> {
+  const tokensUsed = result.data?.tokensUsed ?? 0
+  if (tokensUsed > 0) {
+    try {
+      await updateUser(userId, { tokenBalance: { decrement: tokensUsed } })
+    } catch (error) {
+      console.error(`Failed to debit ${tokensUsed} AI tokens:`, error)
+    }
+  }
   try {
-    await updateUser(userId, { tokenBalance: { decrement: tokensUsed } })
+    const settings = await getSettings(userId)
+    const row = usageRow(userId, kind, requested, result, parsePriceOverrides(settings[AI_MODEL_PRICES_SETTING]))
+    if (row) await createAiUsage(row)
   } catch (error) {
-    console.error(`Failed to debit ${tokensUsed} AI tokens:`, error)
+    console.error(`Failed to record AI usage (${kind}):`, error)
   }
 }
 
@@ -139,7 +157,7 @@ export async function analyzeUnsortedFile(user: User, fileId: string): Promise<A
 
   // a failed (re-)analysis returns here and leaves the previously stored result untouched
   if (!results.success || !results.data) {
-    await debitTokens(user.id, results.data?.tokensUsed ?? 0)
+    await recordAiCall(user.id, "analyze", llmConfig, results)
     return { success: false, error: results.error }
   }
 
@@ -158,7 +176,7 @@ export async function analyzeUnsortedFile(user: User, fileId: string): Promise<A
   }
   // only the DB write is retried: a second provider call would bill the user again
   const stored = await storeFileAnalysis(file.id, user.id, analysis)
-  await debitTokens(user.id, results.data.tokensUsed)
+  await recordAiCall(user.id, "analyze", llmConfig, results)
   if (stored === 0) {
     return {
       success: false,

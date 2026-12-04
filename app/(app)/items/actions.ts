@@ -4,7 +4,7 @@ import { groupProducts } from "@/ai/group-products"
 import { getLLMConfig } from "@/ai/llm-config"
 import { llmProviderName } from "@/ai/llm-defaults"
 import { ActionState } from "@/lib/actions"
-import { debitTokens } from "@/lib/analyze-file"
+import { recordAiCall } from "@/lib/analyze-file"
 import { getCurrentUser } from "@/lib/auth"
 import config from "@/lib/config"
 import { aggregateProducts } from "@/lib/items/aggregate"
@@ -90,7 +90,7 @@ export async function findDuplicatesWithAIAction(): Promise<ActionState<{ pairs:
     if (products.length < 2) return { success: false, error: "There are not enough products to compare" }
 
     const result = await groupProducts(groupingNames(products), llmConfig)
-    await debitTokens(user.id, result.data?.tokensUsed ?? 0)
+    await recordAiCall(user.id, "group", llmConfig, result)
     if (!result.success || !result.data) return { success: false, error: result.error ?? "AI grouping failed" }
 
     const dismissed = parseDismissed(settings[MERGE_DISMISSED_SETTING])

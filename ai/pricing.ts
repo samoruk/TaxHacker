@@ -10,6 +10,8 @@ export type ModelPrice = {
 
 export type PriceOverrides = Record<string, ModelPrice>
 
+export const AI_MODEL_PRICES_SETTING = "ai_model_prices"
+
 // source: claude-api skill (Current Models cached 2026-11-03, models.md, prompt-caching.md Economics), 2026-12-05
 export const MODEL_PRICES: Record<string, ModelPrice> = {
   "claude-fable-5-2": { input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10 },
