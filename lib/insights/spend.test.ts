@@ -49,6 +49,7 @@ function row(overrides: Partial<ProductItemRow> = {}): ProductItemRow {
     merchant: "Pak'nSave",
     issuedAt: new Date("2026-10-01T00:00:00Z"),
     currencyCode: "NZD",
+    type: "expense",
     ...overrides,
   }
 }
@@ -251,6 +252,19 @@ describe("priceChanges", () => {
       row({ total: 900, currencyCode: "AUD", issuedAt: new Date("2026-10-07T00:00:00Z") }),
     ]
     expect(priceChanges(rows, "NZD")).toEqual({ changes: [], median: null, up: [], down: [] })
+  })
+
+  it("only compares expense lines, so an income or untyped line is not a price drop", () => {
+    const bought = [
+      row({ total: 400, issuedAt: new Date("2026-10-01T00:00:00Z") }),
+      row({ total: 400, issuedAt: new Date("2026-10-01T02:00:00Z") }),
+    ]
+    const later = { total: 100, issuedAt: new Date("2026-10-08T00:00:00Z") }
+    expect(priceChanges([...bought, row({ ...later, type: "income" })], "NZD").changes).toEqual([])
+    expect(priceChanges([...bought, row({ ...later, type: null })], "NZD").changes).toEqual([])
+    expect(priceChanges([...bought, row(later)], "NZD").changes).toEqual([
+      expect.objectContaining({ key: "milk", firstPrice: 200, lastPrice: 50, changePct: -75 }),
+    ])
   })
 
   it("reports the median change and the top five movers each way", () => {

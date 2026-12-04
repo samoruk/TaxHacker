@@ -36,6 +36,7 @@ function row(overrides: Partial<ProductItemRow>): ProductItemRow {
     merchant: "New World",
     issuedAt: new Date("2026-01-01T00:00:00Z"),
     currencyCode: "NZD",
+    type: "expense",
     ...overrides,
   }
 }

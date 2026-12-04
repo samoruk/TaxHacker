@@ -25,6 +25,7 @@ export type ProductItemRow = {
   merchant: string | null
   issuedAt: Date | null
   currencyCode: string | null
+  type: string | null
 }
 
 export type Spend = { currencyCode: string; cents: number }

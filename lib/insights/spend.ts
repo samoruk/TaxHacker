@@ -217,7 +217,9 @@ export function basketStats(transactions: SpendTransaction[], currency: string):
 export function priceChanges(rows: ProductItemRow[], currency: string): PriceChanges {
   const groups = new Map<string, { row: ProductItemRow; time: number; day: string; cents: number; per: BasePer }[]>()
   for (const row of rows) {
-    if (!isPurchase(row) || !isValidDate(row.issuedAt) || !sameCurrency(row.currencyCode, currency)) continue
+    // same rule as getSpendTransactions: only type "expense", so a null type is not a purchase either
+    if (row.type !== "expense" || !isPurchase(row) || !isValidDate(row.issuedAt)) continue
+    if (!sameCurrency(row.currencyCode, currency)) continue
     const key = itemProductKey(row)
     const price = pricePerBaseUnit(row)
     if (!key || !price) continue

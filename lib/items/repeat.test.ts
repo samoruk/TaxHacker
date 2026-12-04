@@ -105,6 +105,7 @@ function row(name: string, date: string, overrides: Partial<ProductItemRow> = {}
     merchant: "New World",
     issuedAt: day(date),
     currencyCode: "NZD",
+    type: "expense",
     ...overrides,
   }
 }
