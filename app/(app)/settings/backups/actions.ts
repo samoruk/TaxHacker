@@ -11,7 +11,7 @@ import { readZipEntryBounded } from "@/lib/backups/zip-entry"
 import { getUserReportsDirectory, getUserUploadsDirectory } from "@/lib/files"
 import { removeOwnFile, writeFileExclusive } from "@/lib/files/exclusive-write"
 import { sha256Hex } from "@/lib/files/hash"
-import { ItemRebuildResult, rebuildCounters } from "@/lib/items/rebuild"
+import { ItemRebuildPreview, ItemRebuildResult, rebuildCounters } from "@/lib/items/rebuild"
 import { decodeReportBytes } from "@/lib/reports/decode"
 import { extractSearchText } from "@/lib/reports/html"
 import { resolveReportPath } from "@/lib/reports/paths"
@@ -25,7 +25,7 @@ import {
   RestoreOutcome,
 } from "@/lib/reports/restore"
 import { MODEL_BACKUP, modelFromJSON } from "@/models/backups"
-import { rebuildItemData } from "@/models/transaction-items"
+import { previewItemRebuild, rebuildItemData } from "@/models/transaction-items"
 import { Prisma, User } from "@prisma/client"
 import fs from "fs/promises"
 import JSZip from "jszip"
@@ -231,6 +231,19 @@ export async function restoreBackupAction(
     return {
       success: false,
       error: `Error restoring from backup: ${error instanceof Error ? error.message : String(error)}`,
+    }
+  }
+}
+
+export async function previewItemRebuildAction(): Promise<ActionState<ItemRebuildPreview> | null> {
+  const user = await getCurrentUser()
+  try {
+    return { success: true, data: await previewItemRebuild(user.id) }
+  } catch (error) {
+    console.error("Error previewing item data rebuild:", error)
+    return {
+      success: false,
+      error: `Error previewing item data rebuild: ${error instanceof Error ? error.message : String(error)}`,
     }
   }
 }

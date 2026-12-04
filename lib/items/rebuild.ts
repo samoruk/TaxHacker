@@ -1,6 +1,7 @@
 import { itemProductKey } from "@/lib/items/aggregate"
 import { EnrichedItem, enrichItem, ItemInput } from "@/lib/items/enrich"
 import { PackUnit } from "@/lib/items/parse"
+import { normalizeSubCategory, SubCategory } from "@/lib/items/sub-categories"
 
 export type RebuildTransaction = { id: string; extra: unknown }
 
@@ -187,10 +188,26 @@ export function planFileHashes(
   return { release, assign, duplicates }
 }
 
+export type SubCategoryRemap = { from: string; to: SubCategory | null; count: number }
+
+export type ItemRebuildPreview = { subCategoryRemap: SubCategoryRemap[] }
+
+export function planSubCategoryRemap(distinctValues: { value: string | null; count: number }[]): SubCategoryRemap[] {
+  const counts = new Map<string, number>()
+  for (const { value, count } of distinctValues) {
+    if (value === null || normalizeSubCategory(value) === value) continue
+    counts.set(value, (counts.get(value) ?? 0) + count)
+  }
+  return [...counts]
+    .map(([from, count]) => ({ from, to: normalizeSubCategory(from), count }))
+    .sort((a, b) => b.count - a.count || a.from.localeCompare(b.from))
+}
+
 export type ItemRebuildResult = {
   transactionsWithNewItems: number
   itemsCreated: number
   itemsFilled: number
+  subCategoryRemap: SubCategoryRemap[]
   filesHashed: number
   unreadableFiles: number
   duplicateFiles: { id: string; filename: string; sameAs: string; sameAsFilename: string; heldBefore: boolean }[]
@@ -201,6 +218,7 @@ export function rebuildCounters(result: ItemRebuildResult): Record<string, numbe
     "Transactions given item rows": result.transactionsWithNewItems,
     "Item rows created": result.itemsCreated,
     "Item rows given a product name or pack": result.itemsFilled,
+    "Item rows moved to a listed sub-category": result.subCategoryRemap.reduce((sum, { count }) => sum + count, 0),
     "Files hashed": result.filesHashed,
     "Duplicate uploads of another file (left unhashed)": result.duplicateFiles.length,
     "Files missing on disk": result.unreadableFiles,

@@ -5,15 +5,28 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { BACKUP_MAX_FILE_BYTES } from "@/lib/backups/metadata"
 import { restoreHeading } from "@/lib/backups/partial"
-import { rebuildCounters } from "@/lib/items/rebuild"
-import { Download, Loader2, RefreshCw } from "lucide-react"
+import { rebuildCounters, SubCategoryRemap } from "@/lib/items/rebuild"
+import { Download, Eye, Loader2, RefreshCw } from "lucide-react"
 import Link from "next/link"
 import { useActionState } from "react"
-import { rebuildItemDataAction, restoreBackupAction } from "./actions"
+import { previewItemRebuildAction, rebuildItemDataAction, restoreBackupAction } from "./actions"
+
+function SubCategoryRemapList({ remap }: { remap: SubCategoryRemap[] }) {
+  return (
+    <ul className="list-disc list-inside">
+      {remap.map(({ from, to, count }) => (
+        <li key={from}>
+          &ldquo;{from}&rdquo; &rarr; {to === null ? "none" : <>&ldquo;{to}&rdquo;</>}: {count}
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 export default function BackupSettingsPage() {
   const [restoreState, restoreBackup, restorePending] = useActionState(restoreBackupAction, null)
   const [rebuildState, rebuildItems, rebuildPending] = useActionState(rebuildItemDataAction, null)
+  const [previewState, previewRebuild, previewPending] = useActionState(previewItemRebuildAction, null)
 
   return (
     <div className="container flex flex-col gap-4">
@@ -38,21 +51,42 @@ export default function BackupSettingsPage() {
         <h2 className="text-xl font-semibold">Rebuild item data</h2>
         <p className="text-sm text-muted-foreground">
           Creates line-item rows for transactions that only have items in their extra data, fills missing product names
-          and pack sizes, and hashes uploaded files for the duplicate check. Safe to run more than once.
+          and pack sizes, moves sub-categories onto the fixed list, and hashes uploaded files for the duplicate check.
+          Safe to run more than once.
         </p>
-        <form action={rebuildItems}>
-          <Button type="submit" variant="outline" disabled={rebuildPending}>
-            {rebuildPending ? (
-              <>
-                <Loader2 className="animate-spin" /> Rebuilding item data...
-              </>
+        <div className="flex flex-row flex-wrap gap-2">
+          <form action={previewRebuild}>
+            <Button type="submit" variant="ghost" disabled={previewPending || rebuildPending}>
+              {previewPending ? <Loader2 className="animate-spin" /> : <Eye />} Preview sub-category changes
+            </Button>
+          </form>
+          <form action={rebuildItems}>
+            <Button type="submit" variant="outline" disabled={rebuildPending}>
+              {rebuildPending ? (
+                <>
+                  <Loader2 className="animate-spin" /> Rebuilding item data...
+                </>
+              ) : (
+                <>
+                  <RefreshCw /> Rebuild item data
+                </>
+              )}
+            </Button>
+          </form>
+        </div>
+        {previewState?.error && <FormError>{previewState.error}</FormError>}
+        {previewState?.success && previewState.data && (
+          <div className="flex flex-col gap-2 text-sm">
+            {previewState.data.subCategoryRemap.length === 0 ? (
+              <p>All item sub-categories are already on the list.</p>
             ) : (
               <>
-                <RefreshCw /> Rebuild item data
+                <p className="font-semibold">The rebuild will change these sub-categories (item rows):</p>
+                <SubCategoryRemapList remap={previewState.data.subCategoryRemap} />
               </>
             )}
-          </Button>
-        </form>
+          </div>
+        )}
         {rebuildState?.error && <FormError>{rebuildState.error}</FormError>}
         {rebuildState?.success && rebuildState.data && (
           <div className="flex flex-col gap-2 text-sm">
@@ -63,6 +97,12 @@ export default function BackupSettingsPage() {
                 </li>
               ))}
             </ul>
+            {rebuildState.data.subCategoryRemap.length > 0 && (
+              <div>
+                <p className="font-semibold">Sub-categories changed (item rows):</p>
+                <SubCategoryRemapList remap={rebuildState.data.subCategoryRemap} />
+              </div>
+            )}
             {rebuildState.data.duplicateFiles.length > 0 && (
               <div>
                 <p className="font-semibold">Duplicate uploads of another file:</p>

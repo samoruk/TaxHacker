@@ -166,11 +166,11 @@
 - Modify: `app/(app)/settings/backups/actions.ts` (`rebuildItemDataAction`; the restore path also calls `rebuildItemData`, so restored old backups get remapped too)
 - Modify: `app/(app)/settings/backups/page.tsx`
 
-- [ ] pure `planSubCategoryRemap(distinctValues: { value, count }[])` in `lib/items/rebuild.ts` → `{ from, to, count }[]` for values that change
-- [ ] read-only `previewItemRebuild(userId)` in the model (distinct sub-categories with counts, no file hashing, no writes); `rebuildItemData` applies the remap with one `updateMany({ where: { subCategory: from, transaction: { userId } } })` per changed value under the existing lock and reports the counts in `ItemRebuildResult`/`rebuildCounters`
-- [ ] `previewItemRebuildAction` with its own `useActionState` on the backups page: shows from → to counts before the user runs the rebuild
-- [ ] write tests: remap plan only lists changed values, counts carried, null stays out, second run plans nothing; `rebuildCounters` includes the remap count
-- [ ] run tests - must pass before task 3
+- [x] pure `planSubCategoryRemap(distinctValues: { value, count }[])` in `lib/items/rebuild.ts` → `{ from, to, count }[]` for values that change
+- [x] read-only `previewItemRebuild(userId)` in the model (distinct sub-categories with counts, no file hashing, no writes); `rebuildItemData` applies the remap with one `updateMany({ where: { subCategory: from, transaction: { userId } } })` per changed value under the existing lock and reports the counts in `ItemRebuildResult`/`rebuildCounters`
+- [x] `previewItemRebuildAction` with its own `useActionState` on the backups page: shows from → to counts before the user runs the rebuild
+- [x] write tests: remap plan only lists changed values, counts carried, null stays out, second run plans nothing; `rebuildCounters` includes the remap count
+- [x] run tests - must pass before task 3
 
 ### Task 3: Items-vs-total check in review and on the transaction
 

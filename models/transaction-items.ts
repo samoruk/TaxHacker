@@ -7,10 +7,13 @@ import { planRename, ProductItemRow } from "@/lib/items/aggregate"
 import {
   itemDataLockKey,
   itemFillWrites,
+  ItemRebuildPreview,
   ItemRebuildResult,
   planFileHashes,
   planItemRebuild,
   planLegacyRename,
+  planSubCategoryRemap,
+  SubCategoryRemap,
 } from "@/lib/items/rebuild"
 import { chunk } from "@/lib/utils"
 import { Prisma, TransactionItem, User } from "@prisma/client"
@@ -189,6 +192,19 @@ async function hashUnhashedFiles(user: User): Promise<{ computed: Map<string, st
   return { computed, unreadable }
 }
 
+async function subCategoryRemap(client: Prisma.TransactionClient, userId: string): Promise<SubCategoryRemap[]> {
+  const groups = await client.transactionItem.groupBy({
+    by: ["subCategory"],
+    where: { transaction: { userId } },
+    _count: { _all: true },
+  })
+  return planSubCategoryRemap(groups.map((group) => ({ value: group.subCategory, count: group._count._all })))
+}
+
+export const previewItemRebuild = async (userId: string): Promise<ItemRebuildPreview> => {
+  return { subCategoryRemap: await subCategoryRemap(prisma, userId) }
+}
+
 export const rebuildItemData = async (user: User): Promise<ItemRebuildResult> => {
   const { computed, unreadable } = await hashUnhashedFiles(user)
 
@@ -255,6 +271,15 @@ export const rebuildItemData = async (user: User): Promise<ItemRebuildResult> =>
         if (written > 0) itemsFilled++
       }
 
+      const remapped: SubCategoryRemap[] = []
+      for (const { from, to } of await subCategoryRemap(tx, user.id)) {
+        const { count } = await tx.transactionItem.updateMany({
+          where: { subCategory: from, transaction: { userId: user.id } },
+          data: { subCategory: to },
+        })
+        if (count > 0) remapped.push({ from, to, count })
+      }
+
       // an orphan only gives up its hash here; its row and bytes stay
       for (const { id, contentHash } of hashes.release) {
         await tx.file.updateMany({ where: { id, userId: user.id, contentHash }, data: { contentHash: null } })
@@ -273,6 +298,7 @@ export const rebuildItemData = async (user: User): Promise<ItemRebuildResult> =>
         transactionsWithNewItems: created > 0 ? plan.create.length : 0,
         itemsCreated: created,
         itemsFilled,
+        subCategoryRemap: remapped,
         filesHashed,
         unreadableFiles: unreadable,
         duplicateFiles: hashes.duplicates.map(({ id, sameAs, heldBefore }) => ({

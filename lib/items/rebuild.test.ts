@@ -5,6 +5,7 @@ import {
   planFileHashes,
   planItemRebuild,
   planLegacyRename,
+  planSubCategoryRemap,
   RebuildFile,
   RebuildItem,
   RebuildTransaction,
@@ -167,7 +168,14 @@ describe("planLegacyRename", () => {
 
   it("names matching extra.items entries of item-less transactions, keeping everything else", () => {
     const transactions = [
-      legacy("t1", [{ name: "GARLIC NZ LOOSE", total: 475 }, { name: "ONIONS", total: 300 }], { note: "kept" }),
+      legacy(
+        "t1",
+        [
+          { name: "GARLIC NZ LOOSE", total: 475 },
+          { name: "ONIONS", total: 300 },
+        ],
+        { note: "kept" }
+      ),
       legacy("t2", [{ name: "garlic nz loose", productName: "Garlic NZ Loose", unit: "kg" }]),
     ]
     expect(planLegacyRename(transactions, [], "garlic nz loose", "Garlic")).toEqual([
@@ -175,7 +183,10 @@ describe("planLegacyRename", () => {
         id: "t1",
         extra: {
           note: "kept",
-          items: [{ name: "GARLIC NZ LOOSE", total: 475, productName: "Garlic" }, { name: "ONIONS", total: 300 }],
+          items: [
+            { name: "GARLIC NZ LOOSE", total: 475, productName: "Garlic" },
+            { name: "ONIONS", total: 300 },
+          ],
         },
       },
       { id: "t2", extra: { items: [{ name: "garlic nz loose", productName: "Garlic", unit: "kg" }] } },
@@ -325,17 +336,71 @@ describe("itemFillWrites", () => {
   })
 })
 
+describe("planSubCategoryRemap", () => {
+  it("lists only values that change, with their counts, most rows first", () => {
+    expect(
+      planSubCategoryRemap([
+        { value: "pantry", count: 9 },
+        { value: "vegetables", count: 3 },
+        { value: "Dairy", count: 5 },
+        { value: "beverages", count: 5 },
+        { value: "mystery", count: 1 },
+        { value: "fresh produce", count: 7 },
+      ])
+    ).toEqual([
+      { from: "beverages", to: "drinks", count: 5 },
+      { from: "Dairy", to: "dairy & eggs", count: 5 },
+      { from: "vegetables", to: "fresh produce", count: 3 },
+      { from: "mystery", to: "other", count: 1 },
+    ])
+  })
+
+  it("leaves null out and clears blank values", () => {
+    expect(
+      planSubCategoryRemap([
+        { value: null, count: 12 },
+        { value: "  ", count: 2 },
+      ])
+    ).toEqual([{ from: "  ", to: null, count: 2 }])
+  })
+
+  it("adds up repeated values", () => {
+    expect(
+      planSubCategoryRemap([
+        { value: "snacks", count: 2 },
+        { value: "snacks", count: 3 },
+      ])
+    ).toEqual([{ from: "snacks", to: "snacks & sweets", count: 5 }])
+  })
+
+  it("plans nothing on a second run over the result of the first", () => {
+    const first = planSubCategoryRemap([
+      { value: "protein", count: 2 },
+      { value: "Others", count: 1 },
+      { value: "deli", count: 4 },
+    ])
+    const after = new Map<string | null, number>([["deli", 4]])
+    for (const { to, count } of first) after.set(to, (after.get(to) ?? 0) + count)
+    expect(planSubCategoryRemap([...after].map(([value, count]) => ({ value, count })))).toEqual([])
+  })
+})
+
 describe("rebuildCounters", () => {
   it("labels every count", () => {
     const counters = rebuildCounters({
       transactionsWithNewItems: 2,
       itemsCreated: 5,
       itemsFilled: 3,
+      subCategoryRemap: [
+        { from: "vegetables", to: "fresh produce", count: 6 },
+        { from: "dairy", to: "dairy & eggs", count: 2 },
+      ],
       filesHashed: 4,
       unreadableFiles: 1,
       duplicateFiles: [{ id: "b", filename: "b.jpg", sameAs: "a", sameAsFilename: "a.jpg", heldBefore: false }],
     })
-    expect(Object.values(counters)).toEqual([2, 5, 3, 4, 1, 1])
+    expect(Object.values(counters)).toEqual([2, 5, 3, 8, 4, 1, 1])
     expect(counters).toHaveProperty(["Duplicate uploads of another file (left unhashed)"], 1)
+    expect(counters).toHaveProperty(["Item rows moved to a listed sub-category"], 8)
   })
 })
