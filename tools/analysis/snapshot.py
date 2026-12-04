@@ -19,7 +19,7 @@ DEFAULT_HOST = "192.168.42.190"
 DEFAULT_OUT = Path(r"D:\backups\taxhacker\analysis\taxhacker.sqlite")
 TAKEN_AT_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 # bump when tables or views change, so --max-age-minutes never reuses a file built by older code
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 EXPORT_SQL = Path(__file__).with_name("export.sql")
 DB_CONTAINER = "taxhacker_postgres_1"
 HEREDOC = "TAXHACKER_EXPORT_SQL"
@@ -108,11 +108,19 @@ def parse_export(stdout: bytes) -> dict:
     wrong = [key for key in ARRAY_KEYS if not isinstance(document[key], list)]
     if wrong:
         raise SnapshotError(f"box output keys are not arrays: {', '.join(wrong)}")
+    for key in ARRAY_KEYS:
+        for index, row in enumerate(document[key]):
+            if not isinstance(row, dict):
+                raise SnapshotError(f"box output {key} row {index} is not an object")
     return document
 
 
 def fetch(host: str) -> dict:
-    return parse_export(run_sql(host, EXPORT_SQL.read_text(encoding="utf-8")))
+    try:
+        sql = EXPORT_SQL.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raise SnapshotError(f"{EXPORT_SQL.name} is not UTF-8") from None
+    return parse_export(run_sql(host, sql))
 
 
 SCHEMA = """
@@ -233,7 +241,7 @@ create view price_history as
 with purchases as (
   select i.id as item_id, i.transaction_id, i.product_key,
     coalesce({display_spelling("i.product_name")}, {display_spelling("i.name")}) as spelling,
-    t.day, t.issued_at, {display_spelling("t.merchant")} as merchant,
+    t.day, t.issued_at, {display_spelling("t.merchant")} as merchant, t.merchant_key,
     i.quantity, i.unit_price_cents, i.total_cents, i.pack_size, i.pack_unit,
     case when i.quantity > 0 then i.total_cents * 1.0 / i.quantity end as pack_ratio,
     case when i.pack_unit in ('g', 'ml', 'each') and i.quantity > 0 and i.pack_size > 0
@@ -250,7 +258,7 @@ priced as (
 select product_key,
   first_value(spelling) over (partition by product_key order by spelling is null, issued_at desc, item_id desc)
     as product,
-  day, merchant,
+  day, merchant, merchant_key,
   (case when unit_price_cents > 0 then unit_price_cents else {js_round("pack_ratio")} end) / 100.0 as pack_price,
   case when per_base_ratio is not null then (case pack_unit when 'g' then 'kg' when 'ml' then 'L' else 'each' end)
   end as per_base,
@@ -465,5 +473,5 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(errors="backslashreplace")
+        stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     sys.exit(main())

@@ -2,6 +2,7 @@ import base64
 import json
 import re
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -237,6 +238,18 @@ class ParseExportTests(unittest.TestCase):
             snapshot.parse_export(json.dumps(document).encode("utf-8"))
         self.assertIn("projects", str(caught.exception))
 
+    def test_row_that_is_not_an_object_raises_naming_only_table_and_index(self):
+        for key in snapshot.ARRAY_KEYS:
+            for bad in (None, "secret-merchant-row", ["secret-merchant-row"], 7):
+                with self.subTest(key=key, bad=bad):
+                    document = json.loads(fixture_bytes())
+                    document[key].append(bad)
+                    index = len(document[key]) - 1
+                    with self.assertRaises(snapshot.SnapshotError) as caught:
+                        snapshot.parse_export(json.dumps(document).encode("utf-8"))
+                    message = str(caught.exception)
+                    self.assertEqual(message, f"box output {key} row {index} is not an object")
+
     def test_more_than_one_user_raises(self):
         with self.assertRaises(snapshot.SnapshotError) as caught:
             snapshot.parse_export(b'{"users": 2}')
@@ -283,6 +296,16 @@ class FetchTests(unittest.TestCase):
         script = decode_command(run.call_args.args[0][8])
         self.assertIn("json_build_object", script)
         self.assertIn("begin read only;", script)
+
+    def test_export_sql_that_is_not_utf8_is_a_clean_error_before_ssh(self):
+        with tempfile.TemporaryDirectory() as folder:
+            bad = Path(folder) / "export.sql"
+            bad.write_bytes(b"select '\xff\xfe';\n")
+            with mock.patch.object(snapshot, "EXPORT_SQL", bad), mock.patch.object(snapshot, "run_sql") as run_sql:
+                with self.assertRaises(snapshot.SnapshotError) as caught:
+                    snapshot.fetch("box.example")
+        self.assertEqual(str(caught.exception), "export.sql is not UTF-8")
+        run_sql.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -298,7 +298,7 @@ python tools/analysis/query.py "select month, sum(amount) from spend_monthly gro
 python -m unittest discover -s tools/analysis -p "test_*.py"
 ```
 
-The file goes to `D:\backups\taxhacker\analysis\taxhacker.sqlite` (`--out` / `--db` to change, `--host` for another box). Only the allow-listed columns in [`tools/analysis/export.sql`](./tools/analysis/export.sql) of the one self-hosted user leave the box: transaction dates, merchants, names, types, totals, currencies, category and project codes, line items, and category and project names. API keys, settings, sessions, files and their paths, AI analysis, OCR text, notes and `extra` never do.
+The file goes to `D:\backups\taxhacker\analysis\taxhacker.sqlite` (`--out` / `--db` to change, `--host` for another box). Only the allow-listed columns in [`tools/analysis/export.sql`](./tools/analysis/export.sql) of the one self-hosted user leave the box: transaction dates, merchants, names, types, totals, currencies, category and project codes, line items, category and project names, the default currency setting, the box's commit and its user count. API keys, every other setting, sessions, files and their paths, AI analysis, OCR text, notes and `extra` never do.
 
 ## 🤝 Contributing
 

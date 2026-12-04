@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import sqlite3
 import subprocess
 import sys
@@ -288,6 +289,30 @@ class FailureTests(CliTestCase):
         self.assertEqual(result.stdout, "")
         self.assertEqual(result.stderr, "snapshot failed: invalid host '-oProxyCommand=x'\n")
         self.assertFalse(out.parent.exists())
+
+    def test_script_prints_a_non_ascii_path_and_host_as_utf8(self):
+        out = Path(self.folder.name) / "Māngere’s" / "taxhacker.sqlite"
+        snapshot.build(fixture(), out, HOST, ago(5))
+        # a cp1252 stdout would turn the macron into "?" without the script's own reconfigure
+        env = os.environ | {"PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}
+        reused = subprocess.run(
+            [sys.executable, "tools/analysis/snapshot.py", "--host", HOST, "--out", str(out), "--max-age-minutes", "60"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            env=env,
+            timeout=60,
+        )
+        self.assertEqual(reused.returncode, 0, reused.stderr)
+        self.assertTrue(reused.stdout.decode("utf-8").startswith(f"reused {out}: host {HOST}"), reused.stdout)
+        failed = subprocess.run(
+            [sys.executable, "tools/analysis/snapshot.py", "--host=-Māngere", "--out", str(out)],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            env=env,
+            timeout=60,
+        )
+        self.assertEqual(failed.returncode, 1)
+        self.assertEqual(failed.stderr.decode("utf-8").splitlines(), ["snapshot failed: invalid host '-Māngere'"])
 
     def test_script_help(self):
         result = subprocess.run(

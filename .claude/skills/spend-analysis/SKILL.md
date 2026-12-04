@@ -52,8 +52,8 @@ Run from the repo root. The snapshot is a copy: nothing here writes to the app o
 - `spend_monthly`: `month`, `category`, `amount`, `receipts`
 - `spend_by_merchant`: `merchant`, `month`, `amount`, `receipts`
 - `spend_by_subcategory`: `month`, `sub_category`, `amount`
-- `price_history`: `product_key`, `product`, `day`, `merchant`, `pack_price`, `per_base`, `per_base_price`,
-  `quantity`, `amount`, `item_id`, `transaction_id` (one row per purchased item)
+- `price_history`: `product_key`, `product`, `day`, `merchant`, `merchant_key`, `pack_price`, `per_base`,
+  `per_base_price`, `quantity`, `amount`, `item_id`, `transaction_id` (one row per purchased item)
 - `top_products`: `product_key`, `product`, `purchases`, `amount`, `first_day`, `last_day`
 
 ## What the numbers mean

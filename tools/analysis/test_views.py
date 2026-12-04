@@ -52,8 +52,8 @@ class ViewSetTests(ViewTestCase):
             "spend_by_merchant": ["merchant", "month", "amount", "receipts"],
             "spend_by_subcategory": ["month", "sub_category", "amount"],
             "price_history": [
-                "product_key", "product", "day", "merchant", "pack_price", "per_base", "per_base_price", "quantity",
-                "amount", "item_id", "transaction_id",
+                "product_key", "product", "day", "merchant", "merchant_key", "pack_price", "per_base", "per_base_price",
+                "quantity", "amount", "item_id", "transaction_id",
             ],
             "top_products": ["product_key", "product", "purchases", "amount", "first_day", "last_day"],
         }
@@ -278,6 +278,17 @@ class PriceHistoryTests(ViewTestCase):
         self.assertEqual(self.item("15")["merchant"], "PAK'NSAVE  KĀPITI")
         self.assertEqual(self.item("01")["merchant"], "FRESH CHOICE ŌTAKI")
 
+    def test_merchant_key_groups_the_spellings_of_one_store(self):
+        self.assertEqual(self.item("15")["merchant_key"], "pak'nsave kāpiti")
+        self.assertEqual(self.item("01")["merchant_key"], "fresh choice ōtaki")
+        self.assertEqual(
+            self.rows(
+                "select count(*) from price_history p join transactions t on t.id = p.transaction_id"
+                " where p.merchant_key is not t.merchant_key"
+            ),
+            [(0,)],
+        )
+
     def test_amount_and_day(self):
         row = self.item("10")
         self.assertEqual((row["day"], row["amount"], row["quantity"]), ("2026-11-02", 10.5, 2.0))
@@ -378,7 +389,7 @@ class PriceRoundingTests(ViewTestCase):
         )
 
     def test_view_math_change_bumped_the_schema_version(self):
-        self.assertGreaterEqual(snapshot.SCHEMA_VERSION, 2)
+        self.assertGreaterEqual(snapshot.SCHEMA_VERSION, 3)
 
     def test_exact_half_cent_rounds_up(self):
         self.assertEqual(

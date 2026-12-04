@@ -390,8 +390,11 @@ def node_normalise(node: str | None, samples: list) -> list | None:
     )
     if probe.returncode != 0:
         raise AssertionError(f"node probe failed with exit code {probe.returncode}: {probe.stderr[:200]!r}")
-    if probe.stdout.strip() not in (b"strip", b"transform"):
+    support = probe.stdout.strip()
+    if support in (b"false", b"undefined"):
         return None
+    if support not in (b"strip", b"transform"):
+        raise AssertionError(f"unexpected node probe output: {probe.stdout[:200]!r}")
     result = subprocess.run(
         [node, "--no-warnings", "--input-type=module", "-e", NODE_NORMALIZE],
         input=json.dumps(samples).encode("utf-8"),
@@ -402,7 +405,14 @@ def node_normalise(node: str | None, samples: list) -> list | None:
     if result.returncode != 0:
         stderr = result.stderr.decode("utf-8", errors="replace")[:300]
         raise AssertionError(f"node failed on {SUB_CATEGORIES_TS.name} with exit code {result.returncode}: {stderr}")
-    return json.loads(result.stdout.decode("utf-8"))
+    try:
+        results = json.loads(result.stdout.decode("utf-8"))
+    except ValueError:
+        results = None
+    # a run that loaded the module but printed anything other than a list is a failure, never the skip
+    if not isinstance(results, list):
+        raise AssertionError(f"node printed no result list: {result.stdout[:200]!r}")
+    return results
 
 
 class SubCategoryParityTests(unittest.TestCase):
@@ -449,7 +459,7 @@ class NodeNormaliseTests(unittest.TestCase):
         self.assertIsNone(node_normalise(None, ["dairy"]))
 
     def test_node_without_type_stripping_skips(self):
-        for probe in (b"false\n", b"undefined\n", b""):
+        for probe in (b"false\n", b"undefined\r\n"):
             with self.subTest(probe=probe):
                 result, run = self.run_with(self.done(0, probe))
                 self.assertIsNone(result)
@@ -464,6 +474,18 @@ class NodeNormaliseTests(unittest.TestCase):
     def test_a_failing_load_fails_instead_of_skipping(self):
         with self.assertRaisesRegex(AssertionError, "exit code 1.*SyntaxError"):
             self.run_with(self.done(0, b"strip\n"), self.done(1, stderr=b"SyntaxError: bad"))
+
+    def test_unexpected_probe_output_fails_instead_of_skipping(self):
+        for probe in (b"", b"true\n", b"null\n", b"Strip\n"):
+            with self.subTest(probe=probe):
+                with self.assertRaisesRegex(AssertionError, "unexpected node probe output"):
+                    self.run_with(self.done(0, probe))
+
+    def test_a_successful_run_without_a_result_list_fails_instead_of_skipping(self):
+        for stdout in (b"null", b"", b'{"0": "dairy & eggs"}', b"not json"):
+            with self.subTest(stdout=stdout):
+                with self.assertRaisesRegex(AssertionError, "no result list"):
+                    self.run_with(self.done(0, b"strip\n"), self.done(0, stdout))
 
     def test_a_failing_probe_fails_instead_of_skipping(self):
         with self.assertRaisesRegex(AssertionError, "exit code 3"):
