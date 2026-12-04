@@ -19,7 +19,7 @@ DEFAULT_HOST = "192.168.42.190"
 DEFAULT_OUT = Path(r"D:\backups\taxhacker\analysis\taxhacker.sqlite")
 TAKEN_AT_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 # bump when tables or views change, so --max-age-minutes never reuses a file built by older code
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 EXPORT_SQL = Path(__file__).with_name("export.sql")
 DB_CONTAINER = "taxhacker_postgres_1"
 HEREDOC = "TAXHACKER_EXPORT_SQL"
@@ -167,9 +167,17 @@ create index transactions_day on transactions (day);
 TRIM_CHARS = f"char({', '.join(str(ord(char)) for char in JS_WHITESPACE_CHARS)})"
 
 
+# every double from 2^52 up is integral, and cast() saturates at 2^63
+MIN_INTEGRAL = 4503599627370496.0
+MAX_FINITE = 1.7976931348623157e308
+
+
 # Math.round for a value >= 0: sqlite round() adds 0.5 first, so 0.49999999999999994 becomes 1
 def js_round(expr: str) -> str:
-    return f"(cast({expr} as integer) + ({expr} - cast({expr} as integer) >= 0.5))"
+    return (
+        f"(case when abs({expr}) >= {MIN_INTEGRAL!r} then {expr}"
+        f" else cast({expr} as integer) + ({expr} - cast({expr} as integer) >= 0.5) end)"
+    )
 
 
 def display_spelling(expr: str) -> str:
@@ -230,10 +238,14 @@ with purchases as (
     case when i.quantity > 0 then i.total_cents * 1.0 / i.quantity end as pack_ratio,
     case when i.pack_unit in ('g', 'ml', 'each') and i.quantity > 0 and i.pack_size > 0
       then i.total_cents * 1.0 / (i.quantity * i.pack_size) * (case i.pack_unit when 'each' then 1 else 1000 end)
-    end as per_base_ratio
+    end as per_base_raw
   from items i join transactions t on t.id = i.transaction_id cross join snapshot s
   where t.type = 'expense' and t.day is not null and i.total_cents > 0 and i.product_key <> ''
     and t.currency_norm = s.currency
+),
+-- pricePerBaseUnit() returns null for a non-finite price, e.g. a pack size so small the division overflows
+priced as (
+  select *, case when abs(per_base_raw) <= {MAX_FINITE!r} then per_base_raw end as per_base_ratio from purchases
 )
 select product_key,
   first_value(spelling) over (partition by product_key order by spelling is null, issued_at desc, item_id desc)
@@ -244,7 +256,7 @@ select product_key,
   end as per_base,
   {js_round("per_base_ratio")} / 100.0 as per_base_price,
   quantity, total_cents / 100.0 as amount, item_id, transaction_id
-from purchases;
+from priced;
 
 create view top_products as
 select product_key, max(product) as product, count(*) as purchases, round(sum(amount), 2) as amount,

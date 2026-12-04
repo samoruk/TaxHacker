@@ -1,4 +1,5 @@
 import json
+import math
 import sqlite3
 import tempfile
 import unittest
@@ -340,11 +341,20 @@ class PriceRoundingTests(ViewTestCase):
         # 105 / 2 is an exact half cent
         dict(template, id="10000000-0000-4000-8000-000000000098", transaction_id="00000000-0000-4000-8000-000000000003",
              unit_price_cents=None, total_cents=105, quantity=2, pack_size=1, pack_unit="each"),
+        # 100 / 1e-20 is 1e22, past where cast() saturates
+        dict(template, id="10000000-0000-4000-8000-000000000095", transaction_id="00000000-0000-4000-8000-000000000003",
+             unit_price_cents=None, total_cents=100, quantity=1, pack_size=1e-20, pack_unit="each"),
+        # 100 / 1e-320 overflows to infinity
+        dict(template, id="10000000-0000-4000-8000-000000000096", transaction_id="00000000-0000-4000-8000-000000000003",
+             unit_price_cents=None, total_cents=100, quantity=1, pack_size=1e-320, pack_unit="each"),
     ]
-    document["counts"]["items"] += 2
+    document["counts"]["items"] += 4
 
     def test_js_round_expression(self):
-        cases = {0.49999999999999994: 0, 0.5: 1, 262.5: 263, 2.4999999999999996: 2, 0: 0, 7.0: 7, None: None}
+        cases = {
+            0.49999999999999994: 0, 0.5: 1, 262.5: 263, 2.4999999999999996: 2, 0: 0, 7.0: 7, None: None,
+            4503599627370495.5: 4503599627370496, 1e22: 1e22, 2.0**63: 2.0**63, math.inf: math.inf,
+        }
         for value, expected in cases.items():
             rows = self.rows(f"select {snapshot.js_round('x')} from (select ? as x)", (value,))
             self.assertEqual(rows, [(expected,)], value)
@@ -354,6 +364,21 @@ class PriceRoundingTests(ViewTestCase):
             self.rows("select pack_price, per_base, per_base_price from price_history where item_id like '%97'"),
             [(0.0, "each", 0.0)],
         )
+
+    def test_integral_value_past_2_pow_52_passes_through(self):
+        self.assertEqual(
+            self.rows("select pack_price, per_base, per_base_price from price_history where item_id like '%95'"),
+            [(1.0, "each", 1e20)],
+        )
+
+    def test_non_finite_per_base_price_is_null(self):
+        self.assertEqual(
+            self.rows("select pack_price, per_base, per_base_price from price_history where item_id like '%96'"),
+            [(1.0, None, None)],
+        )
+
+    def test_view_math_change_bumped_the_schema_version(self):
+        self.assertGreaterEqual(snapshot.SCHEMA_VERSION, 2)
 
     def test_exact_half_cent_rounds_up(self):
         self.assertEqual(
