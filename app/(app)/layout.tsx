@@ -8,6 +8,7 @@ import { backupSummary } from "@/lib/backups/status"
 import config from "@/lib/config"
 import { getBackupStatus } from "@/models/backup-status"
 import { getUnsortedFilesCount } from "@/models/files"
+import { getHealthProblemCount } from "@/models/health"
 import type { Metadata, Viewport } from "next"
 import "../globals.css"
 import { NotificationProvider } from "./context"
@@ -30,10 +31,23 @@ export const viewport: Viewport = {
   themeColor: "#ffffff",
 }
 
+// the badge is a hint: a failing check must never take every page down with it
+async function safeHealthProblemCount(userId: string): Promise<number | null> {
+  try {
+    return await getHealthProblemCount(userId)
+  } catch (error) {
+    console.error("Failed to count data health problems:", error)
+    return null
+  }
+}
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser()
-  const unsortedFilesCount = await getUnsortedFilesCount(user.id)
-  const backupStatus = await getBackupStatus()
+  const [unsortedFilesCount, backupStatus, healthProblemCount] = await Promise.all([
+    getUnsortedFilesCount(user.id),
+    getBackupStatus(),
+    safeHealthProblemCount(user.id),
+  ])
   // ages are worked out here so server and client render the same label
   const backupSummaryLabel = backupSummary(backupStatus.box, backupStatus.laptop, new Date())
 
@@ -51,10 +65,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <NotificationProvider>
       <ScreenDropArea>
         <SidebarProvider>
-          <MobileMenu unsortedFilesCount={unsortedFilesCount} />
+          <MobileMenu unsortedFilesCount={unsortedFilesCount} healthProblemCount={healthProblemCount} />
           <AppSidebar
             profile={userProfile}
             unsortedFilesCount={unsortedFilesCount}
+            healthProblemCount={healthProblemCount}
             backupSummary={backupSummaryLabel}
             isSelfHosted={config.selfHosted.isEnabled}
           />

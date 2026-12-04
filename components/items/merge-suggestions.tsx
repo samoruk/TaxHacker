@@ -6,10 +6,11 @@ import { Button } from "@/components/ui/button"
 import { productPath } from "@/lib/items/aggregate"
 import { MergeSide, MergeSuggestionView } from "@/lib/items/similar"
 import Link from "next/link"
-import { useState, useTransition } from "react"
+import { useEffect, useRef, useState, useTransition } from "react"
 import { toast } from "sonner"
 
 const AI_BUSY = "ai"
+const ANCHOR = "possible-duplicates"
 
 function reasonLabel({ reason, score }: Pick<MergeSuggestionView, "reason" | "score">): string {
   if (reason === "AI") return "the AI grouped these names"
@@ -50,6 +51,15 @@ export function MergeSuggestions({
 }): React.ReactElement | null {
   const [pending, startTransition] = useTransition()
   const [busy, setBusy] = useState<string | null>(null)
+  const detailsRef = useRef<HTMLDetailsElement>(null)
+
+  // the Data health page links here, and a collapsed section would hide what the link promised
+  useEffect(() => {
+    if (window.location.hash === `#${ANCHOR}` && detailsRef.current) {
+      detailsRef.current.open = true
+      detailsRef.current.scrollIntoView()
+    }
+  }, [])
 
   if (!suggestions.length && !canAskAI) return null
 
@@ -90,7 +100,7 @@ export function MergeSuggestions({
   }
 
   return (
-    <details className="mb-8 rounded-md border p-4">
+    <details id={ANCHOR} ref={detailsRef} className="mb-8 scroll-mt-4 rounded-md border p-4">
       <summary className="cursor-pointer text-xl font-semibold tracking-tight">
         Possible duplicates ({suggestions.length})
       </summary>

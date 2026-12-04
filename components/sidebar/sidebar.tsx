@@ -20,10 +20,12 @@ import { UserProfile } from "@/lib/auth"
 import { BackupSummary } from "@/lib/backups/status"
 import { buildLabel } from "@/lib/build/commit"
 import config from "@/lib/config"
+import { healthBadge } from "@/lib/health/view"
 import {
   ChartColumn,
   ClockArrowUp,
   FileText,
+  HeartPulse,
   Import,
   LayoutDashboard,
   ScrollText,
@@ -45,17 +47,20 @@ import SidebarUser from "./sidebar-user"
 export function AppSidebar({
   profile,
   unsortedFilesCount,
+  healthProblemCount,
   backupSummary,
   isSelfHosted,
 }: {
   profile: UserProfile
   unsortedFilesCount: number
+  healthProblemCount: number | null
   backupSummary: BackupSummary
   isSelfHosted: boolean
 }) {
   const { open, isMobile, setOpenMobile } = useSidebar()
   const pathname = usePathname()
   const { notification } = useNotification()
+  const healthBadgeLabel = healthBadge(healthProblemCount)
 
   // Hide sidebar on mobile when clicking an item
   useEffect(() => {
@@ -137,6 +142,23 @@ export function AppSidebar({
                     <Link href="/insights">
                       <ChartColumn />
                       <span>Insights</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItemWithHighlight>
+
+                <SidebarMenuItemWithHighlight href="/health">
+                  <SidebarMenuButton asChild>
+                    <Link href="/health">
+                      <HeartPulse />
+                      <span>Data health</span>
+                      {healthBadgeLabel && (
+                        <span
+                          className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-medium text-primary-foreground"
+                          title="Open data problems"
+                        >
+                          {healthBadgeLabel}
+                        </span>
+                      )}
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItemWithHighlight>

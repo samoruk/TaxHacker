@@ -280,11 +280,12 @@
 - Modify: `components/sidebar/sidebar.tsx`
 - Modify: `components/sidebar/mobile-menu.tsx`
 - Modify: `app/(app)/items/page.tsx` (anchor `id="possible-duplicates"` if missing)
+- ➕ anchor lives on the `<details>` in `components/items/merge-suggestions.tsx`, which opens itself when the URL hash names it; pure helpers in `lib/health/view.ts` (+ test); `app/(app)/health/layout.tsx` for the page padding
 
-- [ ] `/health`: problems first, then info; each card shows the count, a one-line explanation, the fix link and up to 10 detail rows; an all-clear state
-- [ ] layout passes `getHealthProblemCount` to the sidebar like `unsortedFilesCount`, wrapped in try/catch (failure → logged, badge hidden); "Data health" entry with the count badge (hidden at 0 or null)
-- [ ] write tests for any pure formatting helper added
-- [ ] run tests and `npm run lint` - must pass before task 13
+- [x] `/health`: problems first, then info; each card shows the count, a one-line explanation, the fix link and up to 10 detail rows; an all-clear state
+- [x] layout passes `getHealthProblemCount` to the sidebar like `unsortedFilesCount`, wrapped in try/catch (failure → logged, badge hidden); "Data health" entry with the count badge (hidden at 0 or null)
+- [x] write tests for any pure formatting helper added
+- [x] run tests and `npm run lint` - must pass before task 13
 
 ### Task 13: Verify acceptance criteria
 - [ ] AI usage: every call site records a row (code path + tests); cost uses the price list and overrides; Settings → LLM and `/insights` read the table
