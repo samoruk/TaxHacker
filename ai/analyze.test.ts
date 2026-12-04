@@ -9,6 +9,7 @@ vi.mock("openai", () => ({
 vi.mock("./anthropic", () => ({ analyzeWithAnthropic: vi.fn() }))
 
 import { analyzeText, analyzeTransaction } from "./analyze"
+import { analyzeWithAnthropic } from "./anthropic"
 
 const llmConfig = { provider: "openai" as const, apiKey: "key", model: "gpt-4o-mini" }
 const image = { filename: "receipt.webp", contentType: "image/webp", base64: "AAAA" }
@@ -96,5 +97,25 @@ describe("OpenAI structured call", () => {
   it("a request that never reached the model has no usage", async () => {
     create.mockRejectedValue(new Error("network down"))
     expect(await analyzeText("prompt", {}, llmConfig)).toEqual({ success: false, error: "network down" })
+  })
+})
+
+describe("Anthropic routing", () => {
+  const anthropicConfig = { provider: "anthropic" as const, apiKey: "key", model: "claude-opus-5-5" }
+
+  beforeEach(() => {
+    vi.mocked(analyzeWithAnthropic).mockReset()
+    vi.mocked(analyzeWithAnthropic).mockResolvedValue({ success: false, error: "stub" })
+  })
+
+  it("passes the cache option through for Analyze", async () => {
+    await analyzeTransaction("prompt", {}, [image], anthropicConfig, { cache: true })
+    expect(analyzeWithAnthropic).toHaveBeenCalledWith("prompt", {}, [image], "key", "claude-opus-5-5", { cache: true })
+  })
+
+  it("other calls go uncached", async () => {
+    await analyzeTransaction("prompt", {}, [image], anthropicConfig)
+    await analyzeText("prompt", {}, anthropicConfig)
+    for (const call of vi.mocked(analyzeWithAnthropic).mock.calls) expect(call[5]).toEqual({})
   })
 })

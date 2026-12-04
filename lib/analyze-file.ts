@@ -151,7 +151,7 @@ export async function analyzeUnsortedFile(user: User, fileId: string): Promise<A
 
   const schema = fieldsToJsonSchema(fields)
 
-  const results = await analyzeTransaction(prompt, schema, attachments, llmConfig)
+  const results = await analyzeTransaction(prompt, schema, attachments, llmConfig, { cache: true })
 
   console.log("Analysis results:", results)
 

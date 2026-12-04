@@ -160,11 +160,11 @@
 - Create: `ai/anthropic-request.ts`
 - Create: `ai/anthropic-request.test.ts`
 
-- [ ] pure `buildAnthropicMessages(prompt, attachments, { cache })` returning `{ system?, messages }`: with `cache: true` and attachments, the prompt goes into a `system` block with `cache_control: { type: "ephemeral" }` and the user message holds the images; otherwise today's shape
-- [ ] thread a `cache` option from `analyzeTransaction` (via `LLMConfig` or an argument) so only kind `analyze` sets it; re-extract and compare do not
-- [ ] check the `claude-api` skill for the minimum cacheable length of the models in `MODEL_PRICES` and log the measured prompt size as a [decision]; log a [decision] accepting the 3 parallel cache writes at the start of Analyze all
-- [ ] write tests: cached image request shape (system first, cache_control set, images only in user content), uncached shape unchanged (no `cache_control` for re-extract and compare), text-only shape unchanged, multiple images order kept
-- [ ] run tests - must pass before task 6
+- [x] pure `buildAnthropicMessages(prompt, attachments, { cache })` returning `{ system?, messages }`: with `cache: true` and attachments, the prompt goes into a `system` block with `cache_control: { type: "ephemeral" }` and the user message holds the images; otherwise today's shape
+- [x] thread a `cache` option from `analyzeTransaction` (via `LLMConfig` or an argument) so only kind `analyze` sets it; re-extract and compare do not
+- [x] check the `claude-api` skill for the minimum cacheable length of the models in `MODEL_PRICES` and log the measured prompt size as a [decision]; log a [decision] accepting the 3 parallel cache writes at the start of Analyze all
+- [x] write tests: cached image request shape (system first, cache_control set, images only in user content), uncached shape unchanged (no `cache_control` for re-extract and compare), text-only shape unchanged, multiple images order kept
+- [x] run tests - must pass before task 6
 
 ### Task 6: AI usage on Settings → LLM and /insights
 

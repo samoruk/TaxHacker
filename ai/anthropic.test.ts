@@ -102,6 +102,46 @@ describe("analyzeWithAnthropic", () => {
     })
   })
 
+  it("a cached call sends the prompt as a cached system block and keeps the schema and fallback options", async () => {
+    create.mockResolvedValue(response({}))
+    await analyzeWithAnthropic("prompt", { type: "object" }, [image], "key", "claude-opus-5-5", { cache: true })
+    expect(create).toHaveBeenCalledWith({
+      model: "claude-opus-5-5",
+      max_tokens: 16000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "medium", format: { type: "json_schema", schema: { type: "object" } } },
+      system: [{ type: "text", text: "prompt", cache_control: { type: "ephemeral" } }],
+      messages: [
+        {
+          role: "user",
+          content: [{ type: "image", source: { type: "base64", media_type: "image/webp", data: "AAAA" } }],
+        },
+      ],
+    })
+  })
+
+  it("an uncached call keeps today's request shape", async () => {
+    create.mockResolvedValue(response({}))
+    await analyzeWithAnthropic("prompt", { type: "object" }, [image], "key", "claude-haiku-5-5")
+    const request = create.mock.calls[0][0]
+    expect(request).toEqual({
+      model: "claude-haiku-5-5",
+      max_tokens: 16000,
+      output_config: { effort: "medium", format: { type: "json_schema", schema: { type: "object" } } },
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "image", source: { type: "base64", media_type: "image/webp", data: "AAAA" } },
+            { type: "text", text: "prompt" },
+          ],
+        },
+      ],
+    })
+    expect(JSON.stringify(request)).not.toContain("cache_control")
+  })
+
   it("a request that never reached the model has no usage", async () => {
     create.mockRejectedValue(new Error("socket hang up"))
     expect(await analyzeWithAnthropic("prompt", {}, [image], "key", "claude-opus-5-5")).toEqual({

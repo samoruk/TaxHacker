@@ -1,7 +1,8 @@
 import { ActionState } from "@/lib/actions"
 import Anthropic from "@anthropic-ai/sdk"
 import type { BetaBase64ImageSource } from "@anthropic-ai/sdk/resources/beta/messages/messages"
-import type { AnalysisOutput, AnalysisResult } from "./analyze"
+import type { AnalysisOutput, AnalysisResult, AnalyzeOptions } from "./analyze"
+import { buildAnthropicMessages } from "./anthropic-request"
 import { AnalyzeAttachment } from "./attachments"
 import { anthropicUsage, CallFailure, callFailureMessage, failedWithUsage, totalTokens } from "./usage"
 
@@ -25,7 +26,8 @@ export async function analyzeWithAnthropic(
   schema: Record<string, unknown>,
   attachments: AnalyzeAttachment[],
   apiKey: string,
-  model: string
+  model: string,
+  { cache = false }: AnalyzeOptions = {}
 ): Promise<ActionState<AnalysisResult>> {
   const unsupported = attachments.find((attachment) => !isSupportedImageType(attachment.contentType))
   if (unsupported) {
@@ -44,22 +46,7 @@ export async function analyzeWithAnthropic(
       // a safety decline re-runs on the default fallback model; haiku has none, so it gets the plain call
       ...(supportsFallback(model) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
       output_config: { effort: "medium", format: { type: "json_schema", schema } },
-      messages: [
-        {
-          role: "user",
-          content: [
-            ...attachments.map((attachment) => ({
-              type: "image" as const,
-              source: {
-                type: "base64" as const,
-                media_type: attachment.contentType as BetaBase64ImageSource["media_type"],
-                data: attachment.base64,
-              },
-            })),
-            { type: "text" as const, text: prompt },
-          ],
-        },
-      ],
+      ...buildAnthropicMessages(prompt, attachments, { cache }),
     })
 
     console.log("Anthropic stop reason:", response.stop_reason, "model:", response.model)

@@ -21,17 +21,21 @@ export type AnalysisResult = {
   model: string
 }
 
+// cache: Anthropic caches the prompt across calls; only Analyze reuses one prompt across many files
+export type AnalyzeOptions = { cache?: boolean }
+
 export async function analyzeTransaction(
   prompt: string,
   schema: Record<string, unknown>,
   attachments: AnalyzeAttachment[],
-  llmConfig: LLMConfig
+  llmConfig: LLMConfig,
+  options: AnalyzeOptions = {}
 ): Promise<ActionState<AnalysisResult>> {
   // without pages the model would get only the prompt and invent an extraction
   if (attachments.length === 0) {
     return { success: false, error: "No readable pages in this file" }
   }
-  return runStructuredCall(prompt, schema, attachments, llmConfig)
+  return runStructuredCall(prompt, schema, attachments, llmConfig, options)
 }
 
 // text-only structured call (no document), e.g. grouping existing product names
@@ -47,10 +51,11 @@ async function runStructuredCall(
   prompt: string,
   schema: Record<string, unknown>,
   attachments: AnalyzeAttachment[],
-  llmConfig: LLMConfig
+  llmConfig: LLMConfig,
+  options: AnalyzeOptions = {}
 ): Promise<ActionState<AnalysisResult>> {
   if (llmConfig.provider === "anthropic") {
-    return analyzeWithAnthropic(prompt, schema, attachments, llmConfig.apiKey, llmConfig.model)
+    return analyzeWithAnthropic(prompt, schema, attachments, llmConfig.apiKey, llmConfig.model, options)
   }
 
   const openai = new OpenAI({
