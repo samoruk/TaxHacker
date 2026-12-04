@@ -24,7 +24,8 @@ class ViewTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.folder = tempfile.TemporaryDirectory()
-        cls.out = snapshot.build(cls.document or fixture(), Path(cls.folder.name) / "taxhacker.sqlite", "box.test")
+        cls.out = Path(cls.folder.name) / "taxhacker.sqlite"
+        snapshot.build(cls.document or fixture(), cls.out, "box.test")
         cls.db = sqlite3.connect(cls.out)
 
     @classmethod

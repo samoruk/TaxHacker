@@ -10,7 +10,7 @@ import sys
 import tempfile
 import unicodedata
 from contextlib import closing
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 from subcategories import JS_WHITESPACE_CHARS, collapse_whitespace, normalize_sub_category
@@ -18,6 +18,8 @@ from subcategories import JS_WHITESPACE_CHARS, collapse_whitespace, normalize_su
 DEFAULT_HOST = "192.168.42.190"
 DEFAULT_OUT = Path(r"D:\backups\taxhacker\analysis\taxhacker.sqlite")
 TAKEN_AT_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+# bump when tables or views change, so --max-age-minutes never reuses a file built by older code
+SCHEMA_VERSION = 1
 EXPORT_SQL = Path(__file__).with_name("export.sql")
 DB_CONTAINER = "taxhacker_postgres_1"
 HEREDOC = "TAXHACKER_EXPORT_SQL"
@@ -146,6 +148,7 @@ create table items (
 create table categories (code text primary key not null, name text);
 create table projects (code text primary key not null, name text);
 create table snapshot (
+  schema_version integer not null,
   taken_at text not null,
   host text not null,
   box_commit text,
@@ -324,14 +327,15 @@ def write_snapshot(db: sqlite3.Connection, document: dict, host: str, taken_at: 
     if orphans:
         raise SnapshotError(f"{orphans} items reference a transaction missing from the export")
     db.execute(
-        "insert into snapshot values (?, ?, ?, ?, ?, ?, ?, ?)",
-        (taken_at, host, document["box_commit"], normalize_currency(document["default_currency"]))
+        "insert into snapshot values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (SCHEMA_VERSION, taken_at, host, document["box_commit"], normalize_currency(document["default_currency"]))
         + tuple(inserted[table] for table in TABLES),
     )
     db.commit()
 
 
-def build(document: dict, out: Path, host: str, taken_at: str | None = None) -> Path:
+# the summary comes from the temp file before it is published, so a later read cannot misreport this run
+def build(document: dict, out: Path, host: str, taken_at: str | None = None) -> dict:
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     taken_at = taken_at or datetime.now(timezone.utc).strftime(TAKEN_AT_FORMAT)
@@ -342,6 +346,7 @@ def build(document: dict, out: Path, host: str, taken_at: str | None = None) -> 
     try:
         with closing(sqlite3.connect(temp)) as db:
             write_snapshot(db, document, host, taken_at)
+            summary = summarize(db)
         try:
             os.replace(temp, out)
         except PermissionError:
@@ -349,20 +354,26 @@ def build(document: dict, out: Path, host: str, taken_at: str | None = None) -> 
     except BaseException:
         temp.unlink(missing_ok=True)
         raise
-    return out
+    return summary
+
+
+def summarize(db: sqlite3.Connection) -> dict:
+    rows = db.execute(
+        "select schema_version, taken_at, host, box_commit, currency, transactions, items, categories, projects"
+        " from snapshot"
+    ).fetchall()
+    if len(rows) != 1:
+        raise SnapshotError(f"the snapshot table holds {len(rows)} rows, expected 1")
+    first_day, last_day = db.execute("select min(day), max(day) from transactions").fetchone()
+    views = {row[0] for row in db.execute("select name from sqlite_master where type = 'view'")}
+    keys = ("schema_version", "taken_at", "host", "box_commit", "currency") + TABLES
+    return dict(zip(keys, rows[0])) | {"first_day": first_day, "last_day": last_day, "views": views}
 
 
 # read-only URI: checking a missing file must not create an empty database
 def read_summary(path: Path) -> dict:
     with closing(sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True)) as db:
-        rows = db.execute(
-            "select taken_at, host, box_commit, currency, transactions, items, categories, projects from snapshot"
-        ).fetchall()
-        if len(rows) != 1:
-            raise SnapshotError(f"{path} holds {len(rows)} snapshot rows, expected 1")
-        first_day, last_day = db.execute("select min(day), max(day) from transactions").fetchone()
-    keys = ("taken_at", "host", "box_commit", "currency") + TABLES
-    return dict(zip(keys, rows[0])) | {"first_day": first_day, "last_day": last_day}
+        return summarize(db)
 
 
 def fresh_summary(path: Path, host: str, max_age_minutes: float, now: datetime) -> dict | None:
@@ -373,8 +384,11 @@ def fresh_summary(path: Path, host: str, max_age_minutes: float, now: datetime) 
         taken_at = datetime.strptime(summary["taken_at"], TAKEN_AT_FORMAT).replace(tzinfo=timezone.utc)
     except (sqlite3.Error, SnapshotError, OSError, TypeError, ValueError):
         return None
-    # a snapshot from the future (clock change) is stale, not fresh forever
-    if summary["host"] != host or not timedelta(0) <= now - taken_at < timedelta(minutes=max_age_minutes):
+    if summary["schema_version"] != SCHEMA_VERSION or not set(VIEW_NAMES) <= summary["views"]:
+        return None
+    # compared as numbers: timedelta(minutes=1e300) overflows; a snapshot from the future is stale, not fresh forever
+    age_minutes = (now - taken_at).total_seconds() / 60
+    if summary["host"] != host or not 0 <= age_minutes < max_age_minutes:
         return None
     return summary
 
@@ -386,6 +400,10 @@ def format_summary(path: Path, summary: dict, reused: bool) -> str:
         f"{'reused' if reused else 'fetched'} {path}: host {summary['host']}, taken {summary['taken_at']}, "
         f"box commit {summary['box_commit']}, currency {summary['currency'] or '?'}; {rows}; days {days}"
     )
+
+
+# failures the tool expects; anything else is a bug and keeps its traceback
+EXPECTED_ERRORS = (SnapshotError, OSError, sqlite3.Error, KeyboardInterrupt)
 
 
 def one_line(error: BaseException) -> str:
@@ -418,17 +436,17 @@ def main(argv: list[str] | None = None) -> int:
         help="reuse the existing snapshot when it was taken from the same host less than this many minutes ago",
     )
     args = parser.parse_args(argv)
-    # every failure is one line on stderr and exit 1: callers quote it, a traceback would bury it
+    # an expected failure is one line on stderr and exit 1: callers quote it, a traceback would bury it
     try:
         if args.max_age_minutes is not None:
             summary = fresh_summary(args.out, args.host, args.max_age_minutes, datetime.now(timezone.utc))
             if summary:
                 print(format_summary(args.out, summary, reused=True))
                 return 0
-        out = build(fetch(args.host), args.out, args.host)
-        print(format_summary(out, read_summary(out), reused=False))
+        summary = build(fetch(args.host), args.out, args.host)
+        print(format_summary(args.out, summary, reused=False))
         return 0
-    except (Exception, KeyboardInterrupt) as error:
+    except EXPECTED_ERRORS as error:
         print(f"snapshot failed: {one_line(error)}", file=sys.stderr)
         return 1
 

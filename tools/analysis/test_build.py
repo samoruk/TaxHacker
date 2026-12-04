@@ -76,7 +76,8 @@ class BuildTests(BuildTestCase):
         self.assertEqual(self.columns("projects"), ["code", "name"])
         self.assertEqual(
             self.columns("snapshot"),
-            ["taken_at", "host", "box_commit", "currency", "transactions", "items", "categories", "projects"],
+            ["schema_version", "taken_at", "host", "box_commit", "currency", "transactions", "items", "categories",
+             "projects"],
         )
 
     def test_row_counts_match_the_fixture(self):
@@ -87,8 +88,14 @@ class BuildTests(BuildTestCase):
     def test_snapshot_row(self):
         self.assertEqual(
             query(self.out, "select * from snapshot"),
-            [(TAKEN_AT, HOST, "abc1234", "NZD", 9, 15, 3, 0)],
+            [(snapshot.SCHEMA_VERSION, TAKEN_AT, HOST, "abc1234", "NZD", 9, 15, 3, 0)],
         )
+
+    def test_build_returns_the_summary_of_what_it_published(self):
+        summary = snapshot.build(fixture(), self.out, HOST, "2026-12-06T00:00:00Z")
+        self.assertEqual(summary, snapshot.read_summary(self.out))
+        self.assertEqual(summary["taken_at"], "2026-12-06T00:00:00Z")
+        self.assertEqual(summary["views"], set(snapshot.VIEW_NAMES))
 
     def test_values_and_nulls_round_trip(self):
         self.assertEqual(
@@ -253,6 +260,73 @@ def parse_string_record(source: str) -> dict[str, str]:
     return record
 
 
+JS_SKIPPED = re.compile(r"//[^\n]*|/\*.*?\*/|\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`", re.DOTALL)
+CLOSERS = {"[": "]", "{": "}"}
+
+
+# comments and strings blanked to spaces of the same length, so offsets still point into the source
+def code_only(source: str) -> str:
+    return JS_SKIPPED.sub(lambda match: " " * len(match.group()), source)
+
+
+# the text between the bracket that ends `opener` (a regex) and its matching closer, both found outside comments
+# and strings
+def js_block(source: str, opener: str) -> str:
+    code = code_only(source)
+    found = list(re.finditer(opener, code))
+    if len(found) != 1:
+        raise ValueError(f"expected one {opener!r} outside comments and strings, found {len(found)}")
+    start = found[0].end()
+    bracket = code[start - 1]
+    if bracket not in CLOSERS:
+        raise ValueError(f"{opener!r} must end with an opening bracket")
+    depth = 1
+    for position in range(start, len(code)):
+        if code[position] == bracket:
+            depth += 1
+        elif code[position] == CLOSERS[bracket]:
+            depth -= 1
+            if depth == 0:
+                return source[start:position]
+    raise ValueError(f"no closing {CLOSERS[bracket]!r} for {opener!r}")
+
+
+SUB_CATEGORIES_OPENER = r"\bexport\s+const\s+SUB_CATEGORIES\s*=\s*\["
+SYNONYMS_OPENER = r"\bconst\s+SYNONYMS\s*:\s*Record\s*<\s*string\s*,\s*SubCategory\s*>\s*=\s*\{"
+
+
+class JsBlockTests(unittest.TestCase):
+    def test_tolerates_whitespace_and_line_breaks(self):
+        source = 'export  const\nSUB_CATEGORIES =\n  [ "a", "b" ]  as const'
+        self.assertEqual(parse_string_list(js_block(source, SUB_CATEGORIES_OPENER)), ("a", "b"))
+        source = "const SYNONYMS:Record< string,SubCategory >={ x: \"a\" }"
+        self.assertEqual(parse_string_record(js_block(source, SYNONYMS_OPENER)), {"x": "a"})
+
+    def test_openers_in_comments_and_strings_are_ignored(self):
+        source = (
+            '// export const SUB_CATEGORIES = ["old"]\n'
+            '/* export const SUB_CATEGORIES = ["older"] */\n'
+            'const note = "export const SUB_CATEGORIES = [\\"quoted\\"]"\n'
+            'export const SUB_CATEGORIES = ["a"] as const'
+        )
+        self.assertEqual(parse_string_list(js_block(source, SUB_CATEGORIES_OPENER)), ("a",))
+
+    def test_closers_in_comments_and_strings_do_not_end_the_block(self):
+        source = 'export const SUB_CATEGORIES = [\n  "a]", // ] as const\n  /* ] */ "b",\n] as const'
+        self.assertEqual(parse_string_list(js_block(source, SUB_CATEGORIES_OPENER)), ("a]", "b"))
+        source = 'const SYNONYMS: Record<string, SubCategory> = {\n"x}": "a", // }\n}'
+        self.assertEqual(parse_string_record(js_block(source, SYNONYMS_OPENER)), {"x}": "a"})
+
+    def test_missing_duplicate_or_unclosed_blocks_fail(self):
+        for source in (
+            'const SUB_CATEGORIES = ["a"]',
+            'export const SUB_CATEGORIES = ["a"]\nexport const SUB_CATEGORIES = ["b"]',
+            'export const SUB_CATEGORIES = ["a", // ]',
+        ):
+            with self.assertRaises(ValueError, msg=source):
+                js_block(source, SUB_CATEGORIES_OPENER)
+
+
 class JsLiteralParserTests(unittest.TestCase):
     def test_comments_are_skipped(self):
         source = '"a", // "b",\n /* "c",\n "d", */ "e",'
@@ -307,21 +381,36 @@ process.stdout.write(JSON.stringify(samples.map((sample) => normalizeSubCategory
 """
 
 
+# None only when node is absent or cannot strip types; any other failure is a test failure, not a skip
+def node_normalise(node: str | None, samples: list) -> list | None:
+    if not node:
+        return None
+    probe = subprocess.run(
+        [node, "-p", "process.features.typescript"], stdin=subprocess.DEVNULL, capture_output=True, timeout=60
+    )
+    if probe.returncode != 0:
+        raise AssertionError(f"node probe failed with exit code {probe.returncode}: {probe.stderr[:200]!r}")
+    if probe.stdout.strip() not in (b"strip", b"transform"):
+        return None
+    result = subprocess.run(
+        [node, "--no-warnings", "--input-type=module", "-e", NODE_NORMALIZE],
+        input=json.dumps(samples).encode("utf-8"),
+        capture_output=True,
+        timeout=60,
+        env={**os.environ, "SUB_CATEGORIES_URL": SUB_CATEGORIES_TS.as_uri()},
+    )
+    if result.returncode != 0:
+        stderr = result.stderr.decode("utf-8", errors="replace")[:300]
+        raise AssertionError(f"node failed on {SUB_CATEGORIES_TS.name} with exit code {result.returncode}: {stderr}")
+    return json.loads(result.stdout.decode("utf-8"))
+
+
 class SubCategoryParityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         source = SUB_CATEGORIES_TS.read_text(encoding="utf-8")
-        cls.ts_sub_categories = parse_string_list(
-            cls.block(source, "export const SUB_CATEGORIES = [", "] as const")
-        )
-        cls.ts_synonyms = parse_string_record(
-            cls.block(source, "const SYNONYMS: Record<string, SubCategory> = {", "\n}")
-        )
-
-    @staticmethod
-    def block(source: str, opener: str, closer: str) -> str:
-        start = source.index(opener) + len(opener)
-        return source[start : source.index(closer, start)]
+        cls.ts_sub_categories = parse_string_list(js_block(source, SUB_CATEGORIES_OPENER))
+        cls.ts_synonyms = parse_string_record(js_block(source, SYNONYMS_OPENER))
 
     def samples(self) -> list[tuple[object, str | None]]:
         listed = [(value, value) for value in self.ts_sub_categories]
@@ -340,23 +429,45 @@ class SubCategoryParityTests(unittest.TestCase):
 
     # Node is optional: without it the table above is the contract the TS rules were checked against
     def test_node_normaliser_gives_the_same_results(self):
-        node = shutil.which("node")
-        if not node:
-            self.skipTest("node is not on PATH")
         samples = self.samples()
-        result = subprocess.run(
-            [node, "--no-warnings", "--input-type=module", "-e", NODE_NORMALIZE],
-            input=json.dumps([sample for sample, _ in samples]).encode("utf-8"),
-            capture_output=True,
-            timeout=60,
-            env={**os.environ, "SUB_CATEGORIES_URL": SUB_CATEGORIES_TS.as_uri()},
-        )
-        if result.returncode != 0:
-            self.skipTest(f"node cannot load {SUB_CATEGORIES_TS.name}: {result.stderr.decode(errors='replace')[:200]}")
-        self.assertEqual(
-            json.loads(result.stdout.decode("utf-8")),
-            [expected for _, expected in samples],
-        )
+        results = node_normalise(shutil.which("node"), [sample for sample, _ in samples])
+        if results is None:
+            self.skipTest("node is not on PATH or cannot strip TypeScript types")
+        self.assertEqual(results, [expected for _, expected in samples])
+
+
+class NodeNormaliseTests(unittest.TestCase):
+    def run_with(self, *results: subprocess.CompletedProcess):
+        with mock.patch.object(subprocess, "run", side_effect=list(results)) as run:
+            return node_normalise("node", ["dairy"]), run
+
+    @staticmethod
+    def done(code: int, stdout: bytes = b"", stderr: bytes = b"") -> subprocess.CompletedProcess:
+        return subprocess.CompletedProcess([], code, stdout, stderr)
+
+    def test_absent_node_skips(self):
+        self.assertIsNone(node_normalise(None, ["dairy"]))
+
+    def test_node_without_type_stripping_skips(self):
+        for probe in (b"false\n", b"undefined\n", b""):
+            with self.subTest(probe=probe):
+                result, run = self.run_with(self.done(0, probe))
+                self.assertIsNone(result)
+                self.assertEqual(run.call_count, 1)
+
+    def test_type_stripping_node_returns_the_results(self):
+        for probe in (b"strip\n", b"transform\r\n"):
+            with self.subTest(probe=probe):
+                result, _ = self.run_with(self.done(0, probe), self.done(0, b'["dairy & eggs"]'))
+                self.assertEqual(result, ["dairy & eggs"])
+
+    def test_a_failing_load_fails_instead_of_skipping(self):
+        with self.assertRaisesRegex(AssertionError, "exit code 1.*SyntaxError"):
+            self.run_with(self.done(0, b"strip\n"), self.done(1, stderr=b"SyntaxError: bad"))
+
+    def test_a_failing_probe_fails_instead_of_skipping(self):
+        with self.assertRaisesRegex(AssertionError, "exit code 3"):
+            self.run_with(self.done(3, stderr=b"broken"))
 
 
 class BuildFailureTests(BuildTestCase):

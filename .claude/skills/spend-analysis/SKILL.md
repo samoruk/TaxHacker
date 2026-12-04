@@ -15,9 +15,9 @@ Run from the repo root. The snapshot is a copy: nothing here writes to the app o
 - quote its one summary line to the user, e.g.
   `fetched D:\backups\taxhacker\analysis\taxhacker.sqlite: host 192.168.42.190, taken 2026-12-05T01:02:03Z, box commit abc1234, currency NZD; transactions 44, items 521, categories 9, projects 0; days 2026-01-04 to 2026-12-03`
   (`reused ...` when no fetch happened)
-- failure: exit 1 and one line `snapshot failed: ...` on stderr; quote it, do not retry in a loop, do not reach the
-  box any other way; an older snapshot is left in place: answer from it only after telling the user its `taken`
-  time
+- failure: exit 1 and one line `snapshot failed: ...` on stderr (a Python traceback means a bug in the tool); quote
+  it, do not retry in a loop, do not reach the box any other way; an older snapshot is left in place: answer from it
+  only after telling the user its `taken` time
 - flags: `--host` (default `192.168.42.190`), `--out` (default `D:\backups\taxhacker\analysis\taxhacker.sqlite`),
   `--max-age-minutes N`; with `--out`, query the path the summary line prints
 
@@ -36,7 +36,7 @@ Run from the repo root. The snapshot is a copy: nothing here writes to the app o
 - `items`: `id`, `transaction_id`, `name`, `product_name`, `product_key`, `sub_category` (raw), `sub_category_norm`,
   `quantity`, `unit`, `unit_price_cents`, `total_cents`, `pack_size`, `pack_unit` (`g`, `ml`, `each`)
 - `categories`, `projects`: `code`, `name`; join on `transactions.category = categories.code` for names
-- `snapshot` (one row): `taken_at` (UTC), `host`, `box_commit`, `currency`, row counts per table
+- `snapshot` (one row): `schema_version`, `taken_at` (UTC), `host`, `box_commit`, `currency`, row counts per table
 - `*_key` columns: whitespace collapsed, trimmed, lowercased, NFC; `product_key` falls back to the item name when
   `product_name` is blank
 - `sub_category_norm`: one of the app's fixed list (`fresh produce`, `meat & seafood`, `dairy & eggs`, `bakery`,

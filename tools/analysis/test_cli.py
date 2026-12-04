@@ -79,6 +79,20 @@ class SummaryTests(CliTestCase):
         self.assertEqual(snapshot.DEFAULT_HOST, "192.168.42.190")
         self.assertEqual(str(snapshot.DEFAULT_OUT), r"D:\backups\taxhacker\analysis\taxhacker.sqlite")
 
+    def test_summary_comes_from_the_built_file_not_a_later_read(self):
+        with mock.patch.object(snapshot, "read_summary", side_effect=AssertionError("read after publish")):
+            code, stdout, stderr = self.run_cli()
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertIn(f"taken {taken_at(self.out)}", stdout)
+        self.assertIn("transactions 9, items 15, categories 3, projects 0", stdout)
+
+    def test_failed_publish_prints_no_summary(self):
+        with mock.patch.object(snapshot.os, "replace", side_effect=PermissionError(13, "denied")):
+            code, stdout, stderr = self.run_cli()
+        self.assertEqual((code, stdout), (1, ""))
+        self.assertIn("is open elsewhere", stderr)
+        self.assertEqual(self.files(), [])
+
     def test_summary_without_dated_rows(self):
         document = fixture()
         for row in document["transactions"]:
@@ -152,6 +166,51 @@ class FreshnessTests(CliTestCase):
         self.assertEqual(self.run_cli("--max-age-minutes", "0")[0], 0)
         self.fetch.assert_called_once_with(HOST)
 
+    def test_huge_max_age_reuses_without_overflow(self):
+        stamp = self.previous(minutes_ago=5)
+        for value in ("1e300", "1.7976931348623157e308"):
+            with self.subTest(value=value):
+                code, stdout, stderr = self.run_cli("--max-age-minutes", value)
+                self.assertEqual((code, stderr), (0, ""))
+                self.assertTrue(stdout.startswith(f"reused {self.out}: host {HOST}, taken {stamp}"), stdout)
+        self.fetch.assert_not_called()
+
+    def test_huge_max_age_still_refuses_a_future_snapshot(self):
+        self.previous(minutes_ago=-30)
+        self.assertEqual(self.run_cli("--max-age-minutes", "1e300")[0], 0)
+        self.fetch.assert_called_once_with(HOST)
+
+    def test_other_schema_version_fetches(self):
+        self.previous(minutes_ago=5)
+        with closing(sqlite3.connect(self.out)) as db:
+            db.execute("update snapshot set schema_version = schema_version - 1")
+            db.commit()
+        code, stdout, _ = self.run_cli("--max-age-minutes", "60")
+        self.assertEqual(code, 0)
+        self.fetch.assert_called_once_with(HOST)
+        self.assertTrue(stdout.startswith("fetched "), stdout)
+
+    def test_file_without_a_schema_version_fetches(self):
+        self.previous(minutes_ago=5)
+        with closing(sqlite3.connect(self.out)) as db:
+            db.execute("alter table snapshot drop column schema_version")
+            db.commit()
+        self.assertEqual(self.run_cli("--max-age-minutes", "60")[0], 0)
+        self.fetch.assert_called_once_with(HOST)
+
+    def test_missing_view_fetches(self):
+        for view in snapshot.VIEW_NAMES:
+            with self.subTest(view=view):
+                self.fetch.reset_mock()
+                self.previous(minutes_ago=5)
+                with closing(sqlite3.connect(self.out)) as db:
+                    db.execute(f"drop view {view}")
+                self.assertEqual(self.run_cli("--max-age-minutes", "60")[0], 0)
+                self.fetch.assert_called_once_with(HOST)
+                with closing(sqlite3.connect(self.out)) as db:
+                    names = {row[0] for row in db.execute("select name from sqlite_master where type = 'view'")}
+                self.assertEqual(names, set(snapshot.VIEW_NAMES))
+
     def test_bad_max_age_is_a_usage_error(self):
         for value in ("-1", "soon", "nan", "inf"):
             with self.subTest(value=value), redirect_stderr(io.StringIO()):
@@ -191,11 +250,10 @@ class FailureTests(CliTestCase):
         self.assertEqual(taken_at(self.out), stamp)
         self.assertEqual(self.files(), ["taxhacker.sqlite"])
 
-    def test_os_sqlite_and_unexpected_errors_are_one_line(self):
+    def test_os_sqlite_and_interrupt_errors_are_one_line(self):
         cases = (
             (PermissionError(13, "Access is denied", "D:\\x"), "PermissionError: [Errno 13] Access is denied"),
             (sqlite3.IntegrityError("NOT NULL constraint failed: items.id"), "IntegrityError: NOT NULL constraint"),
-            (KeyError("counts"), "KeyError: 'counts'"),
             (KeyboardInterrupt(), "snapshot failed: KeyboardInterrupt"),
         )
         for error, expected in cases:
@@ -205,6 +263,16 @@ class FailureTests(CliTestCase):
                 code, stdout, stderr = self.run_cli()
                 self.assertEqual(code, 1)
                 self.assertIn(expected, self.assert_one_line_failure(stdout, stderr))
+
+    def test_unexpected_errors_keep_their_traceback(self):
+        for error in (KeyError("counts"), TypeError("bad operand")):
+            with self.subTest(error=type(error).__name__):
+                self.fetch.side_effect = error
+                stdout, stderr = io.StringIO(), io.StringIO()
+                with redirect_stdout(stdout), redirect_stderr(stderr), self.assertRaises(type(error)):
+                    snapshot.main(["--host", HOST, "--out", str(self.out)])
+                self.assertEqual((stdout.getvalue(), stderr.getvalue()), ("", ""))
+                self.assertEqual(self.files(), [])
 
     def test_script_runs_from_the_repo_root_and_fails_in_one_line(self):
         out = Path(self.folder.name) / "script" / "taxhacker.sqlite"
