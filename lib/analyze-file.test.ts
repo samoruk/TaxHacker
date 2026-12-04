@@ -40,6 +40,17 @@ describe("recordAiCall", () => {
     )
   })
 
+  it("returns the row it wrote", async () => {
+    const row = await recordAiCall("user-1", "analyze", requested, success)
+    expect(row).toEqual(mocks.createAiUsage.mock.calls[0][0])
+  })
+
+  it("skips the debit when asked and still writes the row", async () => {
+    await recordAiCall("user-1", "compare", requested, success, { debit: false })
+    expect(mocks.updateUser).not.toHaveBeenCalled()
+    expect(mocks.createAiUsage).toHaveBeenCalledWith(expect.objectContaining({ kind: "compare", ok: true }))
+  })
+
   it("prices with the ai_model_prices override", async () => {
     mocks.getSettings.mockResolvedValue({
       ai_model_prices: JSON.stringify({ "claude-opus-5-5": { input: 1, output: 1 } }),
@@ -57,14 +68,14 @@ describe("recordAiCall", () => {
   it("never throws: a failed debit still writes the row, a failed write is only logged", async () => {
     mocks.updateUser.mockRejectedValue(new Error("db down"))
     mocks.createAiUsage.mockRejectedValue(new Error("db down"))
-    await expect(recordAiCall("user-1", "group", requested, success)).resolves.toBeUndefined()
+    await expect(recordAiCall("user-1", "group", requested, success)).resolves.toMatchObject({ costMicroUsd: 6000 })
     expect(mocks.createAiUsage).toHaveBeenCalledTimes(1)
     expect(console.error).toHaveBeenCalledTimes(2)
   })
 
   it("never throws when the settings cannot be read", async () => {
     mocks.getSettings.mockRejectedValue(new Error("db down"))
-    await expect(recordAiCall("user-1", "analyze", requested, success)).resolves.toBeUndefined()
+    await expect(recordAiCall("user-1", "analyze", requested, success)).resolves.toBeNull()
     expect(mocks.updateUser).toHaveBeenCalledTimes(1)
     expect(mocks.createAiUsage).not.toHaveBeenCalled()
   })

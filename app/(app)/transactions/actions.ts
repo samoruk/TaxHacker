@@ -1,5 +1,6 @@
 "use server"
 
+import { compareModelProvider } from "@/ai/llm-defaults"
 import { transactionItemFormSchema } from "@/forms/transaction-items"
 import { transactionFormSchema } from "@/forms/transactions"
 import { ActionState } from "@/lib/actions"
@@ -14,6 +15,7 @@ import { DUPLICATE_FOUND, splitConfirmDuplicate } from "@/lib/duplicates/confirm
 import { discardStoredFiles, storeUploadedFiles } from "@/lib/files/upload"
 import { UploadResult, uploadOutcome } from "@/lib/files/upload-result"
 import { sanitizeItems } from "@/lib/items/sanitize"
+import { ComparedModel, compareTransactionModel } from "@/lib/compare-models"
 import { ReextractedItems, reextractTransactionItems } from "@/lib/reextract-items"
 import { bulkUpdateSchema } from "@/lib/transactions/bulk-patch"
 import { updateField } from "@/models/fields"
@@ -107,6 +109,20 @@ export async function reextractItemsAction(transactionId: string): Promise<Actio
   } catch (error) {
     console.error("Failed to re-extract items:", error)
     return { success: false, error: "Failed to re-extract items" }
+  }
+}
+
+// read-only like re-extract: the only write is the "compare" usage row, so nothing is revalidated
+export async function compareModelAction(transactionId: string, model: string): Promise<ActionState<ComparedModel>> {
+  if (!compareModelProvider(model)) {
+    return { success: false, error: "This model is not offered for comparison" }
+  }
+  try {
+    const user = await getCurrentUser()
+    return await compareTransactionModel(user, transactionId, model)
+  } catch (error) {
+    console.error("Failed to compare models:", error)
+    return { success: false, error: "Failed to compare models" }
   }
 }
 

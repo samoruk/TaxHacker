@@ -1,3 +1,5 @@
+import { providersWithApiKey } from "@/ai/llm-config"
+import { compareModelOptions } from "@/ai/llm-defaults"
 import { FormTextarea } from "@/components/forms/simple"
 import TransactionEditForm from "@/components/transactions/edit"
 import TransactionFiles from "@/components/transactions/transaction-files"
@@ -36,6 +38,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ tr
             categories={categories}
             currencies={currencies}
             settings={withoutApiKeys(settings)}
+            compareOptions={compareModelOptions(providersWithApiKey(settings))}
             fields={fields}
             projects={projects}
           />

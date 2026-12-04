@@ -14,10 +14,12 @@ import { Loader2 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { startTransition, useActionState, useEffect, useMemo, useState } from "react"
 import { ItemsCheck } from "./items-check"
+import { CompareModels } from "./compare-models"
 import { ReextractItems } from "./reextract-items"
 import { TransactionItems2 } from "./transaction-items-table"
 import { TransactionItemFormValues } from "@/forms/transaction-items"
 import { isPackUnit } from "@/lib/items/parse"
+import type { CompareModelOption } from "@/ai/llm-defaults"
 
 export default function TransactionEditForm({
   transaction,
@@ -26,6 +28,7 @@ export default function TransactionEditForm({
   currencies,
   fields,
   settings,
+  compareOptions = [],
 }: {
   transaction: Transaction & { items?: TransactionItem[] }
   categories: Category[]
@@ -33,6 +36,7 @@ export default function TransactionEditForm({
   currencies: Currency[]
   fields: Field[]
   settings: Record<string, string>
+  compareOptions?: CompareModelOption[]
 }) {
   const router = useRouter()
   const [deleteState, deleteAction, isDeleting] = useActionState(deleteTransactionAction, null)
@@ -216,6 +220,13 @@ export default function TransactionEditForm({
             subCategory: item.subCategory,
             totalCents: typeof item.total === "number" ? item.total : null,
           }))}
+        />
+      )}
+      {hasFiles && (
+        <CompareModels
+          transactionId={transaction.id}
+          currencyCode={formData.currencyCode}
+          options={compareOptions}
         />
       )}
 

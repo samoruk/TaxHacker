@@ -196,14 +196,16 @@
 - Modify: `app/(app)/transactions/actions.ts`
 - Create: `components/transactions/compare-models.tsx`
 - Modify: `components/transactions/edit.tsx`
+- ➕ Modify: `ai/llm-config.ts` (`providerApiKey`, `providersWithApiKey`), `app/(app)/transactions/[transactionId]/page.tsx` (passes the model options), `lib/analyze-file.test.ts`
+- ➕ Create: `ai/llm-defaults.test.ts`, `lib/compare-models.test.ts` (mocked: only the compare row is written, no debit, no cache)
 
-- [ ] `COMPARE_MODELS` per provider; picker offers only providers with an API key
-- [ ] extract `buildAnalyzePrompt` from `analyzeUnsortedFile` and use it there and in compare (no behaviour change for Analyze)
-- [ ] `compareTransactionModel` and `compareModelAction(transactionId, model)` (validates the model against `COMPARE_MODELS`); nothing but the usage row is written
-- [ ] `compareSummary(saved, output)`: merchant, date, total, currency, item count, items-vs-total status, differing fields
-- [ ] `CompareModels` component next to re-extract on the transaction page: pick model, confirm (it costs one call), show saved vs model side by side with the call's tokens and cost
-- [ ] write tests for `compareSummary`: identical, differing fields, missing output fields, major units vs cents handled once, items-vs-total status
-- [ ] run tests - must pass before task 8
+- [x] `COMPARE_MODELS` per provider; picker offers only providers with an API key
+- [x] extract `buildAnalyzePrompt` from `analyzeUnsortedFile` and use it there and in compare (no behaviour change for Analyze)
+- [x] `compareTransactionModel` and `compareModelAction(transactionId, model)` (validates the model against `COMPARE_MODELS`); nothing but the usage row is written
+- [x] `compareSummary(saved, output)`: merchant, date, total, currency, item count, items-vs-total status, differing fields
+- [x] `CompareModels` component next to re-extract on the transaction page: pick model, confirm (it costs one call), show saved vs model side by side with the call's tokens and cost
+- [x] write tests for `compareSummary`: identical, differing fields, missing output fields, major units vs cents handled once, items-vs-total status
+- [x] run tests - must pass before task 8
 
 ### Task 8: ai_usage in the in-app backup and restore
 
