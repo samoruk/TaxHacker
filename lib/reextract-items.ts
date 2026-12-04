@@ -7,11 +7,13 @@ import { itemsOnlySchema } from "@/ai/schema"
 import { ActionState } from "@/lib/actions"
 import { debitTokens } from "@/lib/analyze-file"
 import config from "@/lib/config"
+import { recentProductNames } from "@/lib/items/aggregate"
 import { majorToCents, reconcileItems, ReconcileResult } from "@/lib/items/reconcile"
 import { SanitizedItem, sanitizeItems } from "@/lib/items/sanitize"
 import { getFields } from "@/models/fields"
 import { getFilesByTransactionId } from "@/models/files"
 import { getSettings } from "@/models/settings"
+import { getProductItemRows } from "@/models/transaction-items"
 import { getTransactionById } from "@/models/transactions"
 import { User } from "@prisma/client"
 
@@ -33,7 +35,11 @@ export async function reextractTransactionItems(
     return { success: false, error: "This transaction has no attached file to read the items from" }
   }
 
-  const [settings, fields] = await Promise.all([getSettings(user.id), getFields(user.id)])
+  const [settings, fields, productRows] = await Promise.all([
+    getSettings(user.id),
+    getFields(user.id),
+    getProductItemRows(user.id),
+  ])
   const itemsPrompt = fields.find((field) => field.code === "items")?.llm_prompt
   if (!itemsPrompt) {
     return { success: false, error: "The items field has no AI prompt" }
@@ -56,7 +62,12 @@ export async function reextractTransactionItems(
     return { success: false, error: "Failed to retrieve files: " + error }
   }
 
-  const prompt = buildItemsOnlyPrompt(itemsPrompt, transaction.total, transaction.currencyCode)
+  const prompt = buildItemsOnlyPrompt(
+    itemsPrompt,
+    transaction.total,
+    transaction.currencyCode,
+    recentProductNames(productRows)
+  )
   const results = await analyzeTransaction(prompt, itemsOnlySchema(itemsPrompt), attachments, llmConfig)
   await debitTokens(user.id, results.data?.tokensUsed ?? 0)
   if (!results.success || !results.data) {

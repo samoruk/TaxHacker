@@ -7,12 +7,14 @@ import { fieldsToJsonSchema, uncertainFieldCodes } from "@/ai/schema"
 import { ActionState } from "@/lib/actions"
 import config from "@/lib/config"
 import { applyIssuedAtChecks, parseDateOrder } from "@/lib/dates/check-issued-at"
+import { recentProductNames } from "@/lib/items/aggregate"
 import { getCategories } from "@/models/categories"
 import { DEFAULT_PROMPT_ANALYSE_NEW_FILE } from "@/models/defaults"
 import { getFields } from "@/models/fields"
 import { getFileById, saveFileAnalysis } from "@/models/files"
 import { getProjects } from "@/models/projects"
 import { getSettings } from "@/models/settings"
+import { getProductItemRows } from "@/models/transaction-items"
 import { updateUser } from "@/models/users"
 import { Prisma, User } from "@prisma/client"
 
@@ -94,11 +96,12 @@ export async function analyzeUnsortedFile(user: User, fileId: string): Promise<A
     return { success: false, notFound: true, error: "File not found or does not belong to the user" }
   }
 
-  const [settings, fields, categories, projects] = await Promise.all([
+  const [settings, fields, categories, projects, productRows] = await Promise.all([
     getSettings(user.id),
     getFields(user.id),
     getCategories(user.id),
     getProjects(user.id),
+    getProductItemRows(user.id),
   ])
 
   const llmConfig = getLLMConfig(settings)
@@ -124,7 +127,8 @@ export async function analyzeUnsortedFile(user: User, fileId: string): Promise<A
     fields,
     categories,
     projects,
-    dateOrder
+    dateOrder,
+    recentProductNames(productRows)
   )
 
   const schema = fieldsToJsonSchema(fields)

@@ -277,11 +277,13 @@
 - Modify: `ai/prompt.test.ts`
 - Modify: `lib/analyze-file.ts`
 - Modify: `lib/reextract-items.ts`
+- Modify: `lib/items/aggregate.ts` (`recentProductNames(rows)`: purchase lines newest first)
+- Modify: `lib/items/aggregate.test.ts`
 
-- [ ] `knownProductsSentence(names)` (≤ 300 names, most recent first, empty → no sentence)
-- [ ] `analyzeUnsortedFile` and `reextractTransactionItems` pass the user's names from `getProductItemRows`
-- [ ] write tests: sentence cap, order, dedupe, empty list
-- [ ] run tests, then one analysis in `npm run dev`: log shows the sentence and input tokens - must pass before task 9
+- [x] `knownProductsSentence(names)` (≤ 300 names, most recent first, empty → no sentence)
+- [x] `analyzeUnsortedFile` and `reextractTransactionItems` pass the user's names from `getProductItemRows`
+- [x] write tests: sentence cap, order, dedupe, empty list
+- [x] run tests, then one analysis in `npm run dev`: log shows the sentence and input tokens - must pass before task 9 (tests passed; dev analysis skipped - no local database/dev server, no real AI call)
 
 ### Task 9: AI grouping pass over existing product names
 

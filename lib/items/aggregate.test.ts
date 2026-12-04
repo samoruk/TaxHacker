@@ -11,6 +11,7 @@ import {
   ProductItemRow,
   productHistory,
   productPath,
+  recentProductNames,
   resolveProductKey,
   sortProductsBySpend,
   storeGroups,
@@ -409,5 +410,26 @@ describe("formatting", () => {
     expect(formatMoney(null, "NZD")).toBe("")
     expect(formatUnitPrice(5000, "kg", "NZD")).toBe("$50.00/kg")
     expect(formatUnitPrice(5000, null, "NZD")).toBe("")
+  })
+})
+
+describe("recentProductNames", () => {
+  it("lists purchase lines newest first, undated last, discounts left out", () => {
+    const rows = [
+      row({ productName: "Old", issuedAt: day("2026-01-01") }),
+      row({ productName: "Undated", issuedAt: null }),
+      row({ productName: "New", issuedAt: day("2026-03-01") }),
+      row({ productName: "Saving", total: -50, issuedAt: day("2026-04-01") }),
+      row({ productName: "Middle", issuedAt: day("2026-02-01") }),
+    ]
+    expect(recentProductNames(rows)).toEqual(["New", "Middle", "Old", "Undated"])
+  })
+
+  it("falls back to the normalised line name and keeps repeats for the sentence to dedupe", () => {
+    const rows = [
+      row({ name: "RASPBERRIES 125G", productName: null, issuedAt: day("2026-01-01") }),
+      row({ productName: "Raspberries", issuedAt: day("2026-02-01") }),
+    ]
+    expect(recentProductNames(rows)).toEqual(["Raspberries", "Raspberries"])
   })
 })

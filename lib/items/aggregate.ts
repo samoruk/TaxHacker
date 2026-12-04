@@ -263,6 +263,11 @@ export function aggregateProducts(rows: ProductItemRow[]): ProductSummary[] {
   return [...groups.entries()].map(([key, group]) => summarizeProduct(key, group, storeOf))
 }
 
+// one display name per purchase line, newest first; knownProductsSentence dedupes and caps
+export function recentProductNames(rows: ProductItemRow[]): string[] {
+  return byDate(rows.filter(isPurchase)).reverse().map(itemDisplayName).filter(Boolean)
+}
+
 function spentIn(product: ProductSummary, currency: string): number {
   return product.spent.find((spend) => spend.currencyCode === currency)?.cents ?? 0
 }

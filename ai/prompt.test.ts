@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { buildItemsOnlyPrompt, buildLLMPrompt, dateOrderSentence, ITEMS_RECONCILE_SENTENCE } from "@/ai/prompt"
+import {
+  buildItemsOnlyPrompt,
+  buildLLMPrompt,
+  dateOrderSentence,
+  ITEMS_RECONCILE_SENTENCE,
+  KNOWN_PRODUCTS_LIMIT,
+  knownProductsSentence,
+} from "@/ai/prompt"
 import { Field } from "@prisma/client"
 
 function field(code: string, llm_prompt: string | null, isVisibleInAnalysis = true): Field {
@@ -66,5 +73,53 @@ describe("buildItemsOnlyPrompt", () => {
 
   it("asks for major units, not cents", () => {
     expect(buildItemsOnlyPrompt("line items", 1000, "NZD")).toContain("never in cents")
+  })
+})
+
+describe("knownProductsSentence", () => {
+  const listed = (sentence: string) =>
+    sentence.slice(sentence.indexOf(": ") + 2, sentence.indexOf(". When")).split("; ")
+
+  it("returns nothing for an empty or blank list", () => {
+    expect(knownProductsSentence([])).toBe("")
+    expect(knownProductsSentence(["", "  "])).toBe("")
+  })
+
+  it("keeps the given order, newest first", () => {
+    expect(listed(knownProductsSentence(["Milk", "Bread", "Eggs"]))).toEqual(["Milk", "Bread", "Eggs"])
+  })
+
+  it("dedupes case and spacing variants, keeping the first (most recent) spelling", () => {
+    expect(listed(knownProductsSentence(["Whole  Milk", "Bread", "whole milk", "WHOLE MILK "]))).toEqual([
+      "Whole Milk",
+      "Bread",
+    ])
+  })
+
+  it("caps the list at the limit after deduping", () => {
+    const names = ["Dup", "dup", ...Array.from({ length: KNOWN_PRODUCTS_LIMIT + 50 }, (_, i) => `Product ${i}`)]
+    const kept = listed(knownProductsSentence(names))
+    expect(kept).toHaveLength(KNOWN_PRODUCTS_LIMIT)
+    expect(kept[0]).toBe("Dup")
+    expect(kept[KNOWN_PRODUCTS_LIMIT - 1]).toBe(`Product ${KNOWN_PRODUCTS_LIMIT - 2}`)
+  })
+
+  it("asks to reuse a listed name and keep the pack size out of it", () => {
+    const sentence = knownProductsSentence(["Milk"])
+    expect(sentence).toContain("set its productName to that exact name")
+    expect(sentence).toContain("packSize")
+  })
+
+  it("is appended to the analysis prompt only when items are extracted", () => {
+    const fields = [field("issuedAt", "date"), field("items", "line items")]
+    const sentence = knownProductsSentence(["Milk"])
+    expect(buildLLMPrompt("{fields}", fields, [], [], "DMY", ["Milk"])).toContain(sentence)
+    expect(buildLLMPrompt("{fields}", fields.slice(0, 1), [], [], "DMY", ["Milk"])).not.toContain(sentence)
+    expect(buildLLMPrompt("{fields}", fields, [], [], "DMY", [])).not.toContain("Product names already in use")
+  })
+
+  it("is appended to the items-only prompt when names are known", () => {
+    expect(buildItemsOnlyPrompt("line items", 100, "NZD", ["Milk"])).toContain(knownProductsSentence(["Milk"]))
+    expect(buildItemsOnlyPrompt("line items", 100, "NZD")).not.toContain("Product names already in use")
   })
 })
