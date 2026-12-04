@@ -347,11 +347,12 @@
 - Create: `lib/backups/status.ts`
 - Create: `lib/backups/status.test.ts`
 
-- [ ] `backup.sh`: one `EXIT` trap writes `data/backup-status/box.json` (tmp + mv) with `ok` from the exit code and `lastOkDay` carried from the previous file on failure; its rsync excludes `/backup-status/`
-- [ ] `restore.sh`: both `rsync` calls exclude `/backup-status/`
-- [ ] `parseBackupStatus` and `backupAge` in `lib/backups/status.ts`
-- [ ] write tests: valid box/laptop files, missing file, malformed JSON, `ok:false` with an older `lastOkDay`, thresholds at the edges
-- [ ] run tests, `bash -n` on both scripts, then on the box one run with `DB_CONTAINER=bogus` (expect `ok:false`, `lastOkDay` kept) and one normal run - must pass before task 13
+- [x] `backup.sh`: one `EXIT` trap writes `data/backup-status/box.json` (tmp + mv) with `ok` from the exit code and `lastOkDay` carried from the previous file on failure; its rsync excludes `/backup-status/`
+- [x] `restore.sh`: both `rsync` calls exclude `/backup-status/`
+- [x] `parseBackupStatus` and `backupAge` in `lib/backups/status.ts`
+- [x] write tests: valid box/laptop files, missing file, malformed JSON, `ok:false` with an older `lastOkDay`, thresholds at the edges
+- [x] run tests, `bash -n` on both scripts, then on the box one run with `DB_CONTAINER=bogus` (expect `ok:false`, `lastOkDay` kept) and one normal run - must pass before task 13 (box had no box.json before, so the bogus run wrote lastOkDay null; carry-over of an older lastOkDay checked locally with a stub podman; shellcheck not installed locally or on the box)
+- [x] ➕ `backup.sh`: psql runs without `podman exec -i`, so the script also works when piped into `bash -s`
 
 ### Task 13: Laptop pull script and scheduled task
 

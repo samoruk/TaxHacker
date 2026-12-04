@@ -14,7 +14,32 @@ umask 077
 day=$(date +%F)
 dest="$ROOT/daily/$day"
 work="$ROOT/daily/.$day.partial"
+status_dir="$APP_DIR/data/backup-status"
 warnings=()
+
+json_string() {
+  local s=${1//\\/\\\\}
+  s=${s//\"/\\\"}
+  printf '"%s"' "$(printf '%s' "$s" | tr -d '\000-\037')"
+}
+
+write_status() {
+  local rc=$1 last_ok="null" list="" w
+  set +e
+  if [ "$rc" -eq 0 ]; then
+    last_ok="\"$day\""
+  elif [ -f "$status_dir/box.json" ]; then
+    w=$(grep -o '"lastOkDay": *"[0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}"' "$status_dir/box.json" | grep -o '[0-9-]\{10\}')
+    [ -n "$w" ] && last_ok="\"$w\""
+  fi
+  for w in "${warnings[@]}"; do list+="${list:+, }$(json_string "$w")"; done
+  mkdir -p "$status_dir"
+  printf '{"day": "%s", "finishedAt": "%s", "ok": %s, "warnings": [%s], "lastOkDay": %s}\n' \
+    "$day" "$(date -Is)" "$([ "$rc" -eq 0 ] && echo true || echo false)" "$list" "$last_ok" \
+    >"$status_dir/box.json.tmp" && mv "$status_dir/box.json.tmp" "$status_dir/box.json"
+  exit "$rc"
+}
+trap 'write_status $?' EXIT
 
 mkdir -p "$ROOT/daily" "$ROOT/images"
 rm -rf "$work"
@@ -24,7 +49,8 @@ prev=$(find "$ROOT/daily" -mindepth 1 -maxdepth 1 -type d -name '????-??-??' ! -
 echo "database dump"
 podman exec "$DB_CONTAINER" pg_dump -U postgres -Fc taxhacker >"$work/db.dump"
 # prove the dump restores: load it into a scratch database and count rows there
-psql=(podman exec -i "$DB_CONTAINER" psql -U postgres -q -v ON_ERROR_STOP=1)
+# no -i: podman would eat the rest of the script when it is piped into `bash -s`
+psql=(podman exec "$DB_CONTAINER" psql -U postgres -q -v ON_ERROR_STOP=1)
 "${psql[@]}" -c "drop database if exists taxhacker_backup_check" -c "create database taxhacker_backup_check"
 podman exec -i "$DB_CONTAINER" pg_restore -U postgres -d taxhacker_backup_check --no-owner --exit-on-error <"$work/db.dump"
 counts=$("${psql[@]}" -d taxhacker_backup_check -tA -F ' ' -c "select (select count(*) from transactions), (select count(*) from transactionitems), (select count(*) from files)")
@@ -34,7 +60,7 @@ echo "uploads and reports snapshot"
 # hardlinks against the previous day, so unchanged receipts take no extra space
 link=()
 [ -n "$prev" ] && [ -d "$prev/data" ] && link=(--link-dest="$prev/data")
-rsync -a --delete --exclude=/backups/ "${link[@]}" "$APP_DIR/data/" "$work/data/"
+rsync -a --delete --exclude=/backups/ --exclude=/backup-status/ "${link[@]}" "$APP_DIR/data/" "$work/data/"
 
 echo "app export"
 export_zip="$work/taxhacker-export.zip"

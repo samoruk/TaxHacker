@@ -19,7 +19,7 @@ cat "$src/INFO"
 
 if [ "${2:-}" != "--yes" ]; then
   echo
-  echo "this replaces the live database and $APP_DIR/data (except data/backups) with the backup above."
+  echo "this replaces the live database and $APP_DIR/data (except data/backups and data/backup-status) with the backup above."
   echo "the current database and data folder are copied to ~/taxhacker-backups/pre-restore-<time>/ first."
   echo "run again with --yes to do it."
   exit 0
@@ -53,7 +53,7 @@ echo "saving the current state to $aside"
 if podman exec "$DB_CONTAINER" psql -U postgres -tAc "select 1 from pg_database where datname='taxhacker'" | grep -q 1; then
   podman exec "$DB_CONTAINER" pg_dump -U postgres -Fc taxhacker >"$aside/db.dump"
 fi
-[ -d "$APP_DIR/data" ] && rsync -a --exclude=/backups/ "$APP_DIR/data/" "$aside/data/"
+[ -d "$APP_DIR/data" ] && rsync -a --exclude=/backups/ --exclude=/backup-status/ "$APP_DIR/data/" "$aside/data/"
 
 echo "restoring the database"
 podman exec "$DB_CONTAINER" psql -U postgres -q -c "drop database if exists taxhacker with (force)" -c "create database taxhacker"
@@ -61,7 +61,7 @@ podman exec -i "$DB_CONTAINER" pg_restore -U postgres -d taxhacker --no-owner --
 
 echo "restoring uploads"
 mkdir -p "$APP_DIR/data"
-rsync -a --delete --exclude=/backups/ "$src/data/" "$APP_DIR/data/"
+rsync -a --delete --exclude=/backups/ --exclude=/backup-status/ "$src/data/" "$APP_DIR/data/"
 
 podman-compose up -d --no-build
 echo "restored $src; the state before the restore is in $aside"
