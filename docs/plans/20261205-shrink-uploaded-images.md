@@ -78,12 +78,12 @@
 - Create: `lib/files/shrink-image.ts`
 - Create: `lib/files/shrink-image.test.ts`
 
-- [ ] add `webpName(filename)` and the eligibility check on decoded metadata (format list, `pages` ≤ 1)
-- [ ] add `shrinkImage({ buffer, filename, mimetype })` with the sharp pipeline above, reusing `PHOTO_MAX_EDGE` from `lib/images/fit.ts`; no `server-only` import
-- [ ] return the original with `shrunk: false` when the input is not eligible or sharp throws
-- [ ] write tests for the success cases: 4000x3000 JPEG becomes WebP with long edge 2400, `.webp` name, `image/webp` type; a JPEG with EXIF orientation 6 comes out rotated; output carries no EXIF; a small PNG within 2400 px still becomes WebP; a real JPEG uploaded with an empty type is converted
-- [ ] write tests for the keep-original cases (identical buffer, name and type returned): PDF bytes, a GIF labelled `image/jpeg`, a 2-frame animated WebP, a 2-page TIFF, truncated JPEG bytes; `webpName` cases (upper-case extension, no extension, dotted name)
-- [ ] run `npm test` and `npm run typecheck:test` - must pass before task 2
+- [x] add `webpName(filename)` and the eligibility check on decoded metadata (format list, `pages` ≤ 1)
+- [x] add `shrinkImage({ buffer, filename, mimetype })` with the sharp pipeline above, reusing `PHOTO_MAX_EDGE` from `lib/images/fit.ts`; no `server-only` import
+- [x] return the original with `shrunk: false` when the input is not eligible or sharp throws
+- [x] write tests for the success cases: 4000x3000 JPEG becomes WebP with long edge 2400, `.webp` name, `image/webp` type; a JPEG with EXIF orientation 6 comes out rotated; output carries no EXIF; a small PNG within 2400 px still becomes WebP; a real JPEG uploaded with an empty type is converted
+- [x] write tests for the keep-original cases (identical buffer, name and type returned): PDF bytes, a GIF labelled `image/jpeg`, a 2-frame animated WebP, a 2-page TIFF, truncated JPEG bytes; `webpName` cases (upper-case extension, no extension, dotted name)
+- [x] run `npm test` and `npm run typecheck:test` - must pass before task 2
 
 ### Task 2: Keep the original's hash through restore and rebuild
 
