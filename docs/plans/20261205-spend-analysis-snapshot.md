@@ -239,7 +239,16 @@
 
 **Files:**
 - Create: `.claude/skills/spend-analysis/SKILL.md`
+- Modify: `tools/analysis/snapshot.py`, tests (➕ review fixes, own first commit)
 
+- [ ] ➕ (Codex review of 9b8b849/d848fa0, MINOR) currency: normalise each transaction's currency once in the
+      builder (same JS trim set + uppercase as the default) into a stored column and compare that in the views;
+      tests with thin-space and BOM padding on both the default and a receipt
+- [ ] ➕ (MINOR) display spellings (`merchant`, `product`) skip values that are blank after the JS trim set, so a
+      whitespace-only `product_name` never wins over the item name; test
+- [ ] ➕ (MINOR) rounding: `pack_price` fallback and `per_base_price` round non-negative values like
+      `Math.round` (integer part + fractional part >= 0.5), not SQLite `round()`; test `0.49999999999999994`
+      and an exact half cent; commit these three as `fix: ...` before the skill
 - [ ] frontmatter with triggers (spend, prices, merchants, budget, "analyse my receipts", "how much did I spend")
 - [ ] step 1: `python tools/analysis/snapshot.py --max-age-minutes 60`, quote its summary line
 - [ ] schema, views, money (`amount` in `snapshot.currency`), date (Auckland `day`) and currency rules, the
