@@ -77,20 +77,40 @@ export function parseBackupStatus(json: string | null | undefined): BackupStatus
   return null
 }
 
-function aucklandOffset(instant: number): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: TIME_ZONE,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).formatToParts(new Date(instant))
+const AUCKLAND_PARTS = new Intl.DateTimeFormat("en-US", {
+  timeZone: TIME_ZONE,
+  hourCycle: "h23",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+})
+
+function aucklandWall(instant: number) {
+  const parts = AUCKLAND_PARTS.formatToParts(new Date(instant))
   const get = (type: string) => Number(parts.find((part) => part.type === type)?.value)
-  const wall = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second"))
+  return {
+    year: get("year"),
+    month: get("month"),
+    day: get("day"),
+    hour: get("hour"),
+    minute: get("minute"),
+    second: get("second"),
+  }
+}
+
+function aucklandOffset(instant: number): number {
+  const { year, month, day, hour, minute, second } = aucklandWall(instant)
+  const wall = Date.UTC(year, month - 1, day, hour, minute, second)
   return wall - Math.floor(instant / 1000) * 1000
+}
+
+export function formatAucklandTime(instant: Date): string {
+  const { year, month, day, hour, minute } = aucklandWall(instant.getTime())
+  const pad = (value: number) => String(value).padStart(2, "0")
+  return `${year}-${pad(month)}-${pad(day)} ${pad(hour)}:${pad(minute)}`
 }
 
 export function aucklandDayStart(day: string): Date {
@@ -124,4 +144,35 @@ export function backupAge(status: BackupStatus | null, now: Date): BackupAge {
   const limits = THRESHOLDS[status.kind]
   const level: BackupAgeLevel = !status.ok || age > limits.bad ? "bad" : age > limits.warn ? "warn" : "ok"
   return { label: formatAge(age), level, since }
+}
+
+export type BackupSummaryPart = { name: string; label: string; level: BackupAgeLevel }
+
+export type BackupSummary = { parts: BackupSummaryPart[]; title: string }
+
+function boxLine(status: BackupStatus | null, age: BackupAge): string {
+  if (!status || status.kind !== "box") return "Box backup: no status file"
+  const last = age.since ? `last good ${formatAucklandTime(age.since)}` : "never succeeded"
+  const notes = [
+    status.ok ? null : `run of ${status.day} failed`,
+    status.warnings.length ? `${status.warnings.length} warning(s): ${status.warnings.join("; ")}` : null,
+  ].filter(Boolean)
+  return [`Box backup: ${last}`, ...notes].join(", ")
+}
+
+function laptopLine(status: BackupStatus | null): string {
+  if (!status || status.kind !== "laptop") return "Laptop copy: no status file"
+  const held = status.day ? `holds ${status.day}` : "holds no day"
+  const run = `${status.ok ? "pulled" : "pull failed"} ${formatAucklandTime(new Date(status.pulledAt))}`
+  return `Laptop copy: ${held}, ${run}${status.host ? ` on ${status.host}` : ""}`
+}
+
+export function backupSummary(box: BackupStatus | null, laptop: BackupStatus | null, now: Date): BackupSummary {
+  const boxAge = backupAge(box, now)
+  const laptopAge = backupAge(laptop, now)
+  const parts = [
+    { name: "Backup", label: boxAge.label, level: boxAge.level },
+    { name: "laptop", label: laptopAge.label, level: laptopAge.level },
+  ]
+  return { parts, title: [boxLine(box, boxAge), laptopLine(laptop)].join("\n") }
 }

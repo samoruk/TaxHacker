@@ -4,7 +4,9 @@ import { AppSidebar } from "@/components/sidebar/sidebar"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Toaster } from "@/components/ui/sonner"
 import { getCurrentUser } from "@/lib/auth"
+import { backupSummary } from "@/lib/backups/status"
 import config from "@/lib/config"
+import { getBackupStatus } from "@/models/backup-status"
 import { getUnsortedFilesCount } from "@/models/files"
 import type { Metadata, Viewport } from "next"
 import "../globals.css"
@@ -31,6 +33,9 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser()
   const unsortedFilesCount = await getUnsortedFilesCount(user.id)
+  const backupStatus = await getBackupStatus()
+  // ages are worked out here so server and client render the same label
+  const backupSummaryLabel = backupSummary(backupStatus.box, backupStatus.laptop, new Date())
 
   const userProfile = {
     id: user.id,
@@ -50,6 +55,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <AppSidebar
             profile={userProfile}
             unsortedFilesCount={unsortedFilesCount}
+            backupSummary={backupSummaryLabel}
             isSelfHosted={config.selfHosted.isEnabled}
           />
           <SidebarInset className="w-full h-full mt-[60px] md:mt-0 overflow-auto">{children}</SidebarInset>

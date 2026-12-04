@@ -378,11 +378,11 @@
 - Modify: `components/sidebar/mobile-menu.tsx`
 - Modify: `app/(app)/layout.tsx`
 
-- [ ] `getBackupStatus()` reads `box.json` and `laptop.json` from `path.join(path.dirname(FILE_UPLOAD_PATH), "backup-status")` (missing → null)
-- [ ] layout passes the status to the sidebar like `unsortedFilesCount`
-- [ ] sidebar footer next to the build hash: "Backup 3 h · laptop 2 d" with ok/warn/bad colour and a tooltip with the dates; also in the mobile sheet
-- [ ] write tests for any label helper not covered in Task 12
-- [ ] run tests, check in `npm run dev` with sample status files in `./data/backup-status` (fresh, stale, failed, missing) - must pass before task 15
+- [x] `getBackupStatus()` reads `box.json` and `laptop.json` from `path.join(path.dirname(FILE_UPLOAD_PATH), "backup-status")` (missing → null) (file reading in `lib/backups/read-status.ts` so it is testable; a file of the wrong kind or malformed also → null)
+- [x] layout passes the status to the sidebar like `unsortedFilesCount` (as a `backupSummary` computed on the server, so the label does not drift between server and client render)
+- [x] sidebar footer next to the build hash: "Backup 3 h · laptop 2 d" with ok/warn/bad colour and a tooltip with the dates; also in the mobile sheet (native `title` tooltip like the build hash; the mobile sheet is the same sidebar footer, so `mobile-menu.tsx` needed no change)
+- [x] write tests for any label helper not covered in Task 12
+- [x] run tests, check in `npm run dev` with sample status files in `./data/backup-status` (fresh, stale, failed, missing) - must pass before task 15 (dev server skipped - no local database; status read checked against sample files)
 
 ### Task 15: Verify acceptance criteria
 - [ ] sub-categories: a new analysis returns list values only; rebuild preview shows the 38 → list mapping; a restore of an old backup ends with list values after the rebuild

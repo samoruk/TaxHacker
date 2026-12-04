@@ -17,6 +17,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { UserProfile } from "@/lib/auth"
+import { BackupSummary } from "@/lib/backups/status"
 import { buildLabel } from "@/lib/build/commit"
 import config from "@/lib/config"
 import {
@@ -36,6 +37,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useEffect } from "react"
 import { ColoredText } from "../ui/colored-text"
+import { BackupStatusLabel } from "./backup-status"
 import { Blinker } from "./blinker"
 import { SidebarMenuItemWithHighlight } from "./sidebar-item"
 import SidebarUser from "./sidebar-user"
@@ -43,10 +45,12 @@ import SidebarUser from "./sidebar-user"
 export function AppSidebar({
   profile,
   unsortedFilesCount,
+  backupSummary,
   isSelfHosted,
 }: {
   profile: UserProfile
   unsortedFilesCount: number
+  backupSummary: BackupSummary
   isSelfHosted: boolean
 }) {
   const { open, isMobile, setOpenMobile } = useSidebar()
@@ -197,10 +201,11 @@ export function AppSidebar({
                 </SidebarMenuItem>
                 {/* the mobile sheet is full width even when the desktop rail is collapsed */}
                 {(open || isMobile) && (
-                  <SidebarMenuItem>
-                    <span className="px-2 font-mono text-[11px] text-muted-foreground" title="Running build">
+                  <SidebarMenuItem className="flex items-center gap-2 px-2 font-mono text-[11px] text-muted-foreground">
+                    <span className="shrink-0" title="Running build">
                       {buildLabel(process.env.NEXT_PUBLIC_GIT_COMMIT)}
                     </span>
+                    <BackupStatusLabel summary={backupSummary} />
                   </SidebarMenuItem>
                 )}
               </SidebarMenu>

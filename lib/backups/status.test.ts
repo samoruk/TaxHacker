@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest"
-import { aucklandDayStart, backupAge, BackupStatus, formatAge, parseBackupStatus } from "@/lib/backups/status"
+import {
+  aucklandDayStart,
+  backupAge,
+  BackupStatus,
+  backupSummary,
+  formatAge,
+  formatAucklandTime,
+  parseBackupStatus,
+} from "@/lib/backups/status"
 
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
@@ -146,5 +154,63 @@ describe("backupAge", () => {
 
   it("treats a status from the future as just now", () => {
     expect(backupAge(box(), at(finished, -2 * HOUR))).toMatchObject({ label: "<1 h", level: "ok" })
+  })
+})
+
+describe("formatAucklandTime", () => {
+  it("shows Auckland wall time in summer and winter", () => {
+    expect(formatAucklandTime(new Date("2026-12-04T14:04:10Z"))).toBe("2026-12-05 03:04")
+    expect(formatAucklandTime(new Date("2026-07-01T00:30:00Z"))).toBe("2026-07-01 12:30")
+  })
+})
+
+describe("backupSummary", () => {
+  const finished = new Date(BOX_OK.finishedAt)
+
+  it("labels both copies with their own level and lists the dates in the title", () => {
+    expect(backupSummary(box(), laptop(), at(finished, 3 * HOUR))).toEqual({
+      parts: [
+        { name: "Backup", label: "3 h", level: "ok" },
+        { name: "laptop", label: "6 h", level: "ok" },
+      ],
+      title: "Box backup: last good 2026-12-05 03:04\nLaptop copy: holds 2026-12-05, pulled 2026-12-05 09:01 on LAPTOP",
+    })
+  })
+
+  it("marks stale copies warn and bad", () => {
+    const now = at(finished, 40 * HOUR)
+    expect(backupSummary(box(), laptop({ day: "2026-11-27" }), now).parts).toEqual([
+      { name: "Backup", label: "40 h", level: "warn" },
+      { name: "laptop", label: "9 d", level: "bad" },
+    ])
+  })
+
+  it("names a failed run, its warnings and a failed pull", () => {
+    const failedBox = box({ ok: false, lastOkDay: "2026-12-04", warnings: ["app export failed: HTTP 500"] })
+    const failedLaptop = laptop({ ok: false, day: "2026-12-04", host: "" })
+    const summary = backupSummary(failedBox, failedLaptop, at(finished, HOUR))
+    expect(summary.parts.map((part) => part.level)).toEqual(["bad", "bad"])
+    expect(summary.title).toBe(
+      "Box backup: last good 2026-12-04 00:00, run of 2026-12-05 failed, 1 warning(s): app export failed: HTTP 500\n" +
+        "Laptop copy: holds 2026-12-04, pull failed 2026-12-05 09:01"
+    )
+  })
+
+  it("says none and no status file when the files are missing", () => {
+    expect(backupSummary(null, null, finished)).toEqual({
+      parts: [
+        { name: "Backup", label: "none", level: "bad" },
+        { name: "laptop", label: "none", level: "bad" },
+      ],
+      title: "Box backup: no status file\nLaptop copy: no status file",
+    })
+  })
+
+  it("says never succeeded for a box that has only failed", () => {
+    const summary = backupSummary(box({ ok: false, lastOkDay: null }), laptop({ day: null }), finished)
+    expect(summary.parts.map((part) => part.label)).toEqual(["never", "never"])
+    expect(summary.title).toBe(
+      "Box backup: never succeeded, run of 2026-12-05 failed\nLaptop copy: holds no day, pulled 2026-12-05 09:01 on LAPTOP"
+    )
   })
 })
