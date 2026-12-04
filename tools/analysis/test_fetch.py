@@ -1,5 +1,6 @@
 import base64
 import json
+import re
 import subprocess
 import unittest
 from pathlib import Path
@@ -8,6 +9,7 @@ from unittest import mock
 import snapshot
 
 FIXTURE = Path(__file__).with_name("fixtures") / "export.json"
+USERS_TS = Path(__file__).resolve().parents[2] / "models" / "users.ts"
 
 
 def fixture_bytes() -> bytes:
@@ -55,6 +57,8 @@ class BoxScriptTests(unittest.TestCase):
         opener = next(line for line in self.script.split("\n") if "podman exec" in line)
         self.assertIn("podman exec -i", opener)
         self.assertIn("-e PGOPTIONS='-c default_transaction_read_only=on'", opener)
+        self.assertIn("-e PGCLIENTENCODING=UTF8", opener)
+        self.assertLess(opener.index("PGCLIENTENCODING"), opener.index(snapshot.DB_CONTAINER))
         self.assertIn(snapshot.DB_CONTAINER, opener)
         self.assertIn("-U postgres -d taxhacker", opener)
         self.assertIn("-v ON_ERROR_STOP=1", opener)
@@ -73,6 +77,15 @@ class BoxScriptTests(unittest.TestCase):
         self.assertIn("'[]'::json", sql)
         for word in ("insert ", "update ", "delete ", "drop ", "alter ", "truncate ", "create "):
             self.assertNotIn(word, sql)
+
+    def test_export_sql_gates_on_the_self_hosted_user(self):
+        email = re.search(r'SELF_HOSTED_USER = \{\s*email: "([^"]+)"', USERS_TS.read_text(encoding="utf-8")).group(1)
+        self.assertEqual(email, "taxhacker@localhost")
+        sql = " ".join(self.sql.split())
+        self.assertIn(f"(select count(*) from users) = 1 and email = '{email}'", sql)
+        self.assertIn("json_build_object('users', (select count(*) from users), 'self_hosted', false)", sql)
+        self.assertIn("'self_hosted', true", sql)
+        self.assertNotIn("'email'", sql)
 
     def test_export_sql_never_names_private_columns(self):
         sql = self.sql.lower()
@@ -120,9 +133,11 @@ class RunSqlTests(unittest.TestCase):
         output, run = self.run_with(completed([], stdout=b"1\n"))
         self.assertEqual(output, b"1\n")
         argv = run.call_args.args[0]
-        self.assertEqual(argv[:7], ["ssh.exe", "-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "box.example"])
-        self.assertEqual(len(argv), 8)
-        self.assertIn("select 1;", decode_command(argv[7]))
+        self.assertEqual(
+            argv[:8], ["ssh.exe", "-n", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "box.example"]
+        )
+        self.assertEqual(len(argv), 9)
+        self.assertIn("select 1;", decode_command(argv[8]))
         kwargs = run.call_args.kwargs
         self.assertIs(kwargs["stdin"], subprocess.DEVNULL)
         self.assertTrue(kwargs["capture_output"])
@@ -130,6 +145,14 @@ class RunSqlTests(unittest.TestCase):
         self.assertNotIn("text", kwargs)
         self.assertNotIn("encoding", kwargs)
         self.assertNotIn("shell", kwargs)
+
+    def test_host_that_looks_like_an_option_is_refused_before_ssh(self):
+        for host in ("-oProxyCommand=calc", "-", ""):
+            with mock.patch.object(snapshot.subprocess, "run") as run:
+                with self.assertRaises(snapshot.SnapshotError) as caught:
+                    snapshot.run_sql(host, "select 1;")
+            self.assertIn("invalid host", str(caught.exception))
+            run.assert_not_called()
 
     def test_nonzero_exit_raises_with_stderr(self):
         result = completed([], returncode=255, stderr="ssh: connect to host box.example: Ōh no\r\n".encode("utf-8"))
@@ -219,6 +242,25 @@ class ParseExportTests(unittest.TestCase):
             snapshot.parse_export(b'{"users": 2}')
         self.assertIn("found 2", str(caught.exception))
 
+    def test_one_user_that_is_not_self_hosted_raises(self):
+        with self.assertRaises(snapshot.SnapshotError) as caught:
+            snapshot.parse_export(b'{"users": 1, "self_hosted": false}')
+        self.assertIn("not the self-hosted user", str(caught.exception))
+
+    def test_self_hosted_must_be_true(self):
+        document = json.loads(fixture_bytes())
+        for value in (None, 1, "true"):
+            document["self_hosted"] = value
+            with self.assertRaises(snapshot.SnapshotError, msg=repr(value)):
+                snapshot.parse_export(json.dumps(document).encode("utf-8"))
+
+    def test_missing_self_hosted_key_raises(self):
+        document = json.loads(fixture_bytes())
+        del document["self_hosted"]
+        with self.assertRaises(snapshot.SnapshotError) as caught:
+            snapshot.parse_export(json.dumps(document).encode("utf-8"))
+        self.assertIn("self_hosted", str(caught.exception))
+
     def test_no_user_raises(self):
         with self.assertRaises(snapshot.SnapshotError) as caught:
             snapshot.parse_export(b'{"users": 0}')
@@ -238,7 +280,7 @@ class FetchTests(unittest.TestCase):
         ) as run:
             document = snapshot.fetch("box.example")
         self.assertEqual(document["box_commit"], "abc1234")
-        script = decode_command(run.call_args.args[0][7])
+        script = decode_command(run.call_args.args[0][8])
         self.assertIn("json_build_object", script)
         self.assertIn("begin read only;", script)
 

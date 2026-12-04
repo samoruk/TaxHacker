@@ -1,8 +1,9 @@
 begin read only;
 
--- only the self-hosted install (exactly one user) exports rows; otherwise the document holds just the count
+-- only the self-hosted install (exactly one user, the SELF_HOSTED_USER of models/users.ts) exports rows;
+-- otherwise the document holds just the count and the failed gate
 with owner as (
-  select id from users where (select count(*) from users) = 1
+  select id from users where (select count(*) from users) = 1 and email = 'taxhacker@localhost'
 ),
 tx as (
   select t.* from transactions t join owner o on t.user_id = o.id
@@ -11,10 +12,12 @@ it as (
   select i.* from transactionitems i join tx on i.transaction_id = tx.id
 )
 select case
-  when not exists (select 1 from owner) then json_build_object('users', (select count(*) from users))
+  when not exists (select 1 from owner) then
+    json_build_object('users', (select count(*) from users), 'self_hosted', false)
   else json_build_object(
     'box_commit', :'commit',
     'users', (select count(*) from users),
+    'self_hosted', true,
     'default_currency', (
       select s.value from settings s join owner o on s.user_id = o.id where s.code = 'default_currency'
     ),

@@ -17,7 +17,10 @@ EXPORT_SQL = Path(__file__).with_name("export.sql")
 DB_CONTAINER = "taxhacker_postgres_1"
 HEREDOC = "TAXHACKER_EXPORT_SQL"
 SSH_TIMEOUT_SECONDS = 120
-REQUIRED_KEYS = ("box_commit", "users", "default_currency", "counts", "transactions", "items", "categories", "projects")
+REQUIRED_KEYS = (
+    "box_commit", "users", "self_hosted", "default_currency", "counts", "transactions", "items", "categories",
+    "projects",
+)
 ARRAY_KEYS = ("transactions", "items", "categories", "projects")
 
 
@@ -33,7 +36,7 @@ def box_script(sql: str) -> str:
         "set -euo pipefail",
         # a missing checkout only loses the label, never the snapshot
         'commit=$(git -C ~/taxhacker rev-parse --short HEAD 2>/dev/null || echo unknown)',
-        f"podman exec -i -e PGOPTIONS='-c default_transaction_read_only=on' {DB_CONTAINER} "
+        f"podman exec -i -e PGOPTIONS='-c default_transaction_read_only=on' -e PGCLIENTENCODING=UTF8 {DB_CONTAINER} "
         f'psql -X -q -tA -v ON_ERROR_STOP=1 -U postgres -d taxhacker -v commit="$commit" <<\'{HEREDOC}\'',
         sql,
         HEREDOC,
@@ -56,7 +59,11 @@ def ssh_binary() -> str:
 
 
 def run_sql(host: str, sql: str, timeout: float = SSH_TIMEOUT_SECONDS) -> bytes:
-    argv = [ssh_binary(), "-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", host, box_command(box_script(sql))]
+    # ssh would read a leading dash as an option, e.g. -oProxyCommand=...
+    if not host or host.startswith("-"):
+        raise SnapshotError(f"invalid host {host!r}")
+    command = box_command(box_script(sql))
+    argv = [ssh_binary(), "-n", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", host, command]
     try:
         result = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -84,6 +91,8 @@ def parse_export(stdout: bytes) -> dict:
     users = document.get("users")
     if "users" in document and (type(users) is not int or users != 1):
         raise SnapshotError(f"expected exactly 1 user on the box, found {users if type(users) is int else '?'}")
+    if "self_hosted" in document and document["self_hosted"] is not True:
+        raise SnapshotError("the one user on the box is not the self-hosted user taxhacker@localhost; nothing exported")
     missing = [key for key in REQUIRED_KEYS if key not in document]
     if missing:
         raise SnapshotError(f"box output is missing keys: {', '.join(missing)}")

@@ -1,6 +1,7 @@
 {
   "box_commit": "abc1234",
   "users": 1,
+  "self_hosted": true,
   "default_currency": "NZD",
   "counts": { "transactions": 9, "items": 15, "categories": 3, "projects": 0 },
   "transactions": [

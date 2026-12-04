@@ -194,11 +194,11 @@
 - Create: `tools/analysis/test_views.py`
 - Modify: `tools/analysis/export.sql`, `tools/analysis/test_fetch.py` (➕ review fixes, own first commit)
 
-- [ ] ➕ (Codex review of 7ee2b15, MAJOR) gate the export on the self-hosted identity too: the one user must
+- [x] ➕ (Codex review of 7ee2b15, MAJOR) gate the export on the self-hosted identity too: the one user must
       have `email = 'taxhacker@localhost'` (`SELF_HOSTED_USER` in `models/users.ts`); otherwise the document
       holds only `{users, self_hosted: false}` and `parse_export` refuses it with a clear message; tests
-- [ ] ➕ (MINOR) ssh argv gets `-T`; `run_sql` rejects a host starting with `-`; tests
-- [ ] ➕ (MINOR) `podman exec` also sets `-e PGCLIENTENCODING=UTF8`; test; commit these three as their own
+- [x] ➕ (MINOR) ssh argv gets `-T`; `run_sql` rejects a host starting with `-`; tests
+- [x] ➕ (MINOR) `podman exec` also sets `-e PGCLIENTENCODING=UTF8`; test; commit these three as their own
       first commit (`fix: ...`) before the views
 - [ ] add `spend_monthly`, `spend_by_merchant`, `spend_by_subcategory`, `price_history`, `top_products` per
       Technical Details
