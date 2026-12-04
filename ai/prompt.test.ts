@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { buildLLMPrompt, dateOrderSentence } from "@/ai/prompt"
+import { buildLLMPrompt, dateOrderSentence, ITEMS_RECONCILE_SENTENCE } from "@/ai/prompt"
 import { Field } from "@prisma/client"
 
 function field(code: string, llm_prompt: string | null, isVisibleInAnalysis = true): Field {
@@ -31,5 +31,18 @@ describe("buildLLMPrompt", () => {
       expect(prompt).toContain(dateOrderSentence(order))
     }
     expect(buildLLMPrompt("{fields}", fields, [], [], "MDY")).not.toContain("DD/MM/YYYY")
+  })
+
+  it("asks for every line, discounts and fees included, when items are extracted", () => {
+    const prompt = buildLLMPrompt("{fields}", [...fields, field("items", "line items")])
+    expect(prompt.split(ITEMS_RECONCILE_SENTENCE)).toHaveLength(2)
+    expect(ITEMS_RECONCILE_SENTENCE).toContain("negative total, subCategory discount")
+    expect(ITEMS_RECONCILE_SENTENCE).toContain("subCategory fees")
+    expect(ITEMS_RECONCILE_SENTENCE).toContain("add up to the receipt total")
+  })
+
+  it("leaves the items sentence out when items are not extracted", () => {
+    expect(buildLLMPrompt("{fields}", fields)).not.toContain(ITEMS_RECONCILE_SENTENCE)
+    expect(buildLLMPrompt("{fields}", [...fields, field("items", null)])).not.toContain(ITEMS_RECONCILE_SENTENCE)
   })
 })

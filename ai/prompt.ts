@@ -2,6 +2,10 @@ import { DATE_ORDER_LABELS, DateOrder, DEFAULT_DATE_ORDER } from "@/lib/dates/ch
 import { Category, Field, Project } from "@prisma/client"
 import { UNCERTAIN_FIELDS_KEY, uncertainFieldCodes } from "./schema"
 
+export const ITEMS_RECONCILE_SENTENCE =
+  "In items, list every line of the receipt, including discounts and promo savings " +
+  "(negative total, subCategory discount) and fees (subCategory fees), so the item totals add up to the receipt total."
+
 export function dateOrderSentence(order: DateOrder): string {
   return `Dates on these documents are written ${DATE_ORDER_LABELS[order]}; return every date as ISO YYYY-MM-DD.`
 }
@@ -43,6 +47,10 @@ export function buildLLMPrompt(
   prompt = prompt.replace("{projects.code}", projects.map((project) => `${project.code}`).join(", "))
 
   prompt += `\n\n${dateOrderSentence(dateOrder)}`
+
+  if (fields.some((field) => field.code === "items" && field.llm_prompt)) {
+    prompt += `\n\n${ITEMS_RECONCILE_SENTENCE}`
+  }
 
   const uncertainCodes = uncertainFieldCodes(fields)
   if (uncertainCodes.length > 0) {

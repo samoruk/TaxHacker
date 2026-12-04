@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { fieldsToJsonSchema } from "@/ai/schema"
+import { SUB_CATEGORIES } from "@/lib/items/sub-categories"
 import { Field } from "@prisma/client"
 
 function field(code: string, llm_prompt: string, type = "string"): Field {
@@ -46,6 +47,14 @@ describe("fieldsToJsonSchema items", () => {
   it("limits packUnit to g, ml and each", () => {
     const { packUnit } = itemSchema().properties
     expect((packUnit.anyOf as unknown[])[0]).toEqual({ type: "string", enum: ["g", "ml", "each"] })
+  })
+
+  it("limits subCategory to the fixed list and names the discount and fee lines", () => {
+    const { subCategory } = itemSchema().properties
+    expect(subCategory.type).toBe("string")
+    expect(subCategory.enum).toEqual([...SUB_CATEGORIES])
+    expect(subCategory.description).toContain("subCategory discount")
+    expect(subCategory.description).toContain("subCategory fees")
   })
 
   it("leaves items out when the field has no prompt", () => {

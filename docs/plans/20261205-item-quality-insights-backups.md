@@ -149,13 +149,13 @@
 - Modify: `ai/prompt.ts`
 - Modify: `ai/prompt.test.ts`
 
-- [ ] create `SUB_CATEGORIES`, `SubCategory`, the synonym map and `normalizeSubCategory` in `lib/items/sub-categories.ts`
-- [ ] `enrichItem` normalises `subCategory` through `normalizeSubCategory`, so analysis results and edits store list values (restores are covered by Task 2's rebuild)
-- [ ] item schema in `ai/schema.ts`: `subCategory` becomes `{ type: "string", enum: [...SUB_CATEGORIES] }` with a description (discounts and fees as their own lines)
-- [ ] `buildLLMPrompt` adds one sentence: list every line including discounts (negative total, subCategory discount) and fees, so items add up to the total
-- [ ] write tests: each of the 38 live values maps as listed in Technical Details, member passthrough, unknown → other, empty → null, case/space handling
-- [ ] write tests: enrich normalises sub-category; schema enum equals `SUB_CATEGORIES`; prompt contains the reconcile sentence
-- [ ] run `npm test`, `npm run typecheck:test`, `npx tsc --noEmit` - must pass before task 2
+- [x] create `SUB_CATEGORIES`, `SubCategory`, the synonym map and `normalizeSubCategory` in `lib/items/sub-categories.ts`
+- [x] `enrichItem` normalises `subCategory` through `normalizeSubCategory`, so analysis results and edits store list values (restores are covered by Task 2's rebuild)
+- [x] item schema in `ai/schema.ts`: `subCategory` becomes `{ type: "string", enum: [...SUB_CATEGORIES] }` with a description (discounts and fees as their own lines)
+- [x] `buildLLMPrompt` adds one sentence: list every line including discounts (negative total, subCategory discount) and fees, so items add up to the total
+- [x] write tests: each of the 38 live values maps as listed in Technical Details, member passthrough, unknown → other, empty → null, case/space handling
+- [x] write tests: enrich normalises sub-category; schema enum equals `SUB_CATEGORIES`; prompt contains the reconcile sentence
+- [x] run `npm test`, `npm run typecheck:test`, `npx tsc --noEmit` - must pass before task 2
 
 ### Task 2: Remap existing sub-categories in "Rebuild item data", with a preview
 

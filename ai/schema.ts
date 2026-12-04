@@ -1,4 +1,5 @@
 import { PACK_UNITS } from "@/lib/items/parse"
+import { SUB_CATEGORIES } from "@/lib/items/sub-categories"
 import { Field } from "@prisma/client"
 
 export const UNCERTAIN_FIELDS_KEY = "_uncertain_fields"
@@ -21,7 +22,13 @@ function transactionItemsSchema(description: string) {
       type: "object",
       properties: {
         name: { type: "string" },
-        subCategory: { type: "string" },
+        subCategory: {
+          type: "string",
+          enum: [...SUB_CATEGORIES],
+          description:
+            "shopping category of the line; a discount or promo saving is its own line with subCategory discount, " +
+            "a bag, delivery or card fee is its own line with subCategory fees",
+        },
         quantity: { type: "number" },
         unit: { type: "string" },
         total: { type: "number" },

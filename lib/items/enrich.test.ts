@@ -93,19 +93,34 @@ describe("enrichItem", () => {
     expect(item).toMatchObject({
       name: "MILK",
       description: "2L",
-      subCategory: "dairy",
+      subCategory: "dairy & eggs",
       unit: "each",
       quantity: 1,
       total: 450,
     })
   })
+  it("normalises the sub-category to the fixed list", () => {
+    expect(enrichItem({ name: "SALMON", subCategory: "Fish" }).subCategory).toBe("meat & seafood")
+    expect(enrichItem({ name: "MILK", subCategory: "dairy & eggs" }).subCategory).toBe("dairy & eggs")
+    expect(enrichItem({ name: "PEN", subCategory: "stationery" }).subCategory).toBe("other")
+    expect(enrichItem({ name: "MILK", subCategory: "  " }).subCategory).toBeNull()
+    expect(enrichItem({ name: "MILK" }).subCategory).toBeNull()
+  })
 })
 
 describe("enrichItems", () => {
   it("enriches every named item and drops entries that cannot become rows", () => {
-    const items = enrichItems([{ name: "RASPBERRIES 125G" }, null, "x", [], { total: 100 }, { name: "MILK" }])
+    const items = enrichItems([
+      { name: "RASPBERRIES 125G" },
+      null,
+      "x",
+      [],
+      { total: 100 },
+      { name: "MILK", subCategory: "dairy" },
+    ])
     expect(items.map((item) => item.name)).toEqual(["RASPBERRIES 125G", "MILK"])
     expect(items[0]).toMatchObject({ packSize: 125, packUnit: "g" })
+    expect(items[1].subCategory).toBe("dairy & eggs")
   })
 
   it("returns an empty list for anything but an array", () => {

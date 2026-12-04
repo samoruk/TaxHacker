@@ -1,4 +1,5 @@
 import { isPackUnit, normalizeProductName, PackUnit, parsePack } from "@/lib/items/parse"
+import { normalizeSubCategory, SubCategory } from "@/lib/items/sub-categories"
 
 export const PRODUCT_NAME_MAX = 128
 
@@ -16,7 +17,8 @@ export type ItemInput = {
   packUnit?: string | null
 }
 
-export type EnrichedItem = Omit<ItemInput, "unitPrice" | "productName" | "packSize" | "packUnit"> & {
+export type EnrichedItem = Omit<ItemInput, "subCategory" | "unitPrice" | "productName" | "packSize" | "packUnit"> & {
+  subCategory: SubCategory | null
   unitPrice: number | null
   productName: string | null
   packSize: number | null
@@ -50,7 +52,13 @@ function unitPriceOf(item: ItemInput): number | null {
 }
 
 export function enrichItem(item: ItemInput): EnrichedItem {
-  return { ...item, unitPrice: unitPriceOf(item), productName: productNameOf(item), ...packOf(item) }
+  return {
+    ...item,
+    subCategory: normalizeSubCategory(item.subCategory),
+    unitPrice: unitPriceOf(item),
+    productName: productNameOf(item),
+    ...packOf(item),
+  }
 }
 
 // write paths receive items as unknown JSON; entries without a name cannot become rows and are dropped
