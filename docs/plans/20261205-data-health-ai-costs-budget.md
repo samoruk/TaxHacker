@@ -230,10 +230,10 @@
 - Modify: `app/(app)/settings/actions.ts`
 - Modify: `app/(app)/settings/layout.tsx` (`settingsCategories`)
 
-- [ ] `parseBudget`, `formatBudgetForSettings` (cents ↔ the two settings)
-- [ ] Settings → Budget: monthly amount in the default currency, plus one optional amount per sub-category (only the list values, discount/fees/other excluded); blank removes it; validation errors shown inline
-- [ ] write tests: parse valid, garbage, unknown sub-category keys, zero/negative dropped, round trip
-- [ ] run tests - must pass before task 10
+- [x] `parseBudget`, `formatBudgetForSettings` (cents ↔ the two settings)
+- [x] Settings → Budget: monthly amount in the default currency, plus one optional amount per sub-category (only the list values, discount/fees/other excluded); blank removes it; validation errors shown inline
+- [x] write tests: parse valid, garbage, unknown sub-category keys, zero/negative dropped, round trip
+- [x] run tests - must pass before task 10
 
 ### Task 10: Budget on the dashboard and /insights
 

@@ -12,6 +12,7 @@ import { userFormSchema } from "@/forms/users"
 import { ActionState } from "@/lib/actions"
 import { priceOverridesFromForm } from "@/lib/ai-usage/price-form"
 import { getCurrentUser } from "@/lib/auth"
+import { budgetFromForm, formatBudgetForSettings } from "@/lib/budget/budget"
 import { codeFromName, randomHexColor } from "@/lib/utils"
 import { createCategory, deleteCategory, updateCategory } from "@/models/categories"
 import { createCurrency, deleteCurrency, updateCurrency } from "@/models/currencies"
@@ -65,6 +66,36 @@ export async function saveAiPricesAction(
     return { success: false, error: "Failed to save the prices" }
   }
   revalidatePath("/settings/llm")
+  return { success: true }
+}
+
+export type BudgetFormState = { errors: Record<string, string>; values: Record<string, string> }
+
+export async function saveBudgetAction(
+  _prevState: ActionState<BudgetFormState> | null,
+  formData: FormData
+): Promise<ActionState<BudgetFormState>> {
+  const user = await getCurrentUser()
+  const parsed = budgetFromForm(formData.entries())
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: "Some amounts need fixing",
+      data: { errors: parsed.errors, values: parsed.values },
+    }
+  }
+
+  try {
+    for (const [code, value] of Object.entries(formatBudgetForSettings(parsed.data))) {
+      await updateSettings(user.id, code, value)
+    }
+  } catch (error) {
+    console.error("Failed to save the budget:", error)
+    return { success: false, error: "Failed to save the budget" }
+  }
+  revalidatePath("/settings/budget")
+  revalidatePath("/dashboard")
+  revalidatePath("/insights")
   return { success: true }
 }
 

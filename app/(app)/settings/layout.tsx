@@ -21,6 +21,10 @@ const settingsCategories = [
     href: "/settings/llm",
   },
   {
+    title: "Budget",
+    href: "/settings/budget",
+  },
+  {
     title: "Fields",
     href: "/settings/fields",
   },
