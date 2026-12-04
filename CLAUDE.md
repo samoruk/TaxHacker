@@ -30,3 +30,4 @@
 - Separate data fetching from UI components
 - Use shadcn/ui components with consistent styling
 - Uploaded HTML (reports, and any File preview that is not a raster image or PDF) is only ever served with the sandbox CSP from `lib/reports/headers.ts`, never inline from the app origin
+- Uploaded single-page raster images are stored as WebP (2400 px max) by `storeUploadedFiles`; `contentHash` and `metadata.sourceHash` hold the original upload's digest
