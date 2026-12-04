@@ -17,6 +17,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { UserProfile } from "@/lib/auth"
+import { buildLabel } from "@/lib/build/commit"
 import config from "@/lib/config"
 import {
   ClockArrowUp,
@@ -184,6 +185,13 @@ export function AppSidebar({
                 <SidebarMenuItem>
                   <SidebarUser profile={profile} isSelfHosted={isSelfHosted} />
                 </SidebarMenuItem>
+                {open && (
+                  <SidebarMenuItem>
+                    <span className="px-2 font-mono text-[11px] text-muted-foreground" title="Running build">
+                      {buildLabel(process.env.NEXT_PUBLIC_GIT_COMMIT)}
+                    </span>
+                  </SidebarMenuItem>
+                )}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>

@@ -3,6 +3,9 @@
 - app checkout: `~/taxhacker` (branch `me-mods`), rootless Podman, `podman-compose up -d`
 - containers come back after a reboot through `podman-restart.service` (user unit, lingering is on)
 - port 7331 listens on all interfaces; ufw decides who can reach it
+- update: `GIT_COMMIT=$(git rev-parse --short HEAD) podman-compose build app` then
+  `podman-compose up -d --no-deps --force-recreate app`; the sidebar footer shows that hash (`build unknown` when
+  `GIT_COMMIT` was not set)
 
 ## Daily backup
 

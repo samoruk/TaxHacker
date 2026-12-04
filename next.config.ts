@@ -1,7 +1,23 @@
 import { withSentryConfig } from "@sentry/nextjs"
+import { execSync } from "child_process"
 import type { NextConfig } from "next"
 
+// the image build has no .git (dockerignored), so it passes GIT_COMMIT as a build arg; dev reads it from git
+function gitCommit(): string {
+  if (process.env.GIT_COMMIT) return process.env.GIT_COMMIT
+  try {
+    return execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] })
+      .toString()
+      .trim()
+  } catch {
+    return ""
+  }
+}
+
 const nextConfig: NextConfig = {
+  env: {
+    NEXT_PUBLIC_GIT_COMMIT: gitCommit(),
+  },
   eslint: {
     ignoreDuringBuilds: true, // TODO: fixme
   },
