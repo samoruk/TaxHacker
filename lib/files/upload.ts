@@ -3,6 +3,7 @@ import "server-only"
 import { dedupeBatch } from "@/lib/files/dedupe-batch"
 import { sha256Hex } from "@/lib/files/hash"
 import { uploadDecision } from "@/lib/files/hash-holder"
+import { shrinkImage } from "@/lib/files/shrink-image"
 import { FailedUpload, SkippedUpload, UploadResult } from "@/lib/files/upload-result"
 import { createFile, createFileReplacingStaleHash, deleteFileRows, getFilesByHashes } from "@/models/files"
 import { File as FileRecord, Prisma } from "@prisma/client"
@@ -86,19 +87,25 @@ export async function storeUploadedFiles({
     const fileId = randomUUID()
     let fullPath: string | null = null
     try {
-      const relativePath = await relativePathFor(fileId, file.name)
+      const shrunk = await shrinkImage({ buffer, filename: file.name, mimetype: file.type })
+      const relativePath = await relativePathFor(fileId, shrunk.filename)
       fullPath = path.join(uploadsDirectory, relativePath)
       await mkdir(path.dirname(fullPath), { recursive: true })
-      await writeFile(fullPath, buffer)
+      await writeFile(fullPath, shrunk.buffer)
 
       const data = {
         id: fileId,
-        filename: file.name,
+        filename: shrunk.filename,
         path: relativePath,
-        mimetype: file.type,
+        mimetype: shrunk.mimetype,
         isReviewed,
+        // the original's digest, so a re-upload of the same photo still dedupes whatever sharp outputs
         contentHash: hash,
-        metadata: { size: file.size, lastModified: file.lastModified },
+        metadata: {
+          size: shrunk.buffer.length,
+          lastModified: file.lastModified,
+          ...(shrunk.shrunk && { sourceHash: hash }),
+        },
       }
       const record = decision.staleFileId
         ? await createFileReplacingStaleHash(userId, data, decision.staleFileId)

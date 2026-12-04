@@ -102,10 +102,10 @@
 **Files:**
 - Modify: `lib/files/upload.ts`
 
-- [ ] after `decision.store` is true, call `shrinkImage` on the entry's buffer, name and type
-- [ ] pass the shrunk filename to `relativePathFor`, write the shrunk bytes, and record the shrunk filename, mimetype, `metadata.size`, and `metadata.sourceHash` when `shrunk`
-- [ ] keep `contentHash` as the hash of the original bytes (one-line comment saying why); keep `file.name` in skipped/failed entries
-- [ ] run `npm test`, `npm run typecheck:test` and `npm run lint` - must pass before task 4
+- [x] after `decision.store` is true, call `shrinkImage` on the entry's buffer, name and type
+- [x] pass the shrunk filename to `relativePathFor`, write the shrunk bytes, and record the shrunk filename, mimetype, `metadata.size`, and `metadata.sourceHash` when `shrunk`
+- [x] keep `contentHash` as the hash of the original bytes (one-line comment saying why); keep `file.name` in skipped/failed entries
+- [x] run `npm test`, `npm run typecheck:test` and `npm run lint` - must pass before task 4
 
 ### Task 4: Verify acceptance criteria
 - [ ] a JPEG over 2400 px uploaded through the upload button is stored as `.webp`, long edge 2400, File row type `image/webp`, `metadata.sourceHash` set
