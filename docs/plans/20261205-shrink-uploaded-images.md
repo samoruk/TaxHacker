@@ -109,13 +109,13 @@
 
 ### Task 4: Verify acceptance criteria
 - [x] ➕ (Codex review of e564fe1, MAJOR; commit this on its own, first) APNG: sharp 0.35 reports an animated PNG as `format: "png"` with no `pages`, so the pipeline keeps only frame 1. In `lib/files/shrink-image.ts`, walk the PNG chunks before the first `IDAT` and keep the original when an `acTL` chunk is present (https://www.w3.org/TR/png-3/#acTL); add a real 2-frame APNG test built in memory (prove the input has `acTL` first)
-- [ ] ➕ (Codex review of e564fe1, MINOR) in `lib/files/shrink-image.test.ts`, the empty-MIME case must decode the returned bytes and assert WebP format, not only the returned name/type; add a real generated AVIF case alongside the synthetic-metadata one
-- [ ] a JPEG over 2400 px uploaded through the upload button is stored as `.webp`, long edge 2400, File row type `image/webp`, `metadata.sourceHash` set
-- [ ] a PDF upload is stored byte-identical with no `sourceHash`
-- [ ] uploading the same original photo twice is reported as a duplicate
-- [ ] the stored WebP previews in the file view and analyses with the configured provider
-- [ ] run full test suite: `npm test`
-- [ ] run `npm run build`
+- [x] ➕ (Codex review of e564fe1, MINOR) in `lib/files/shrink-image.test.ts`, the empty-MIME case must decode the returned bytes and assert WebP format, not only the returned name/type; add a real generated AVIF case alongside the synthetic-metadata one (300x200: AV1 encoding on the laptop's wasm sharp takes seconds at 2400 px)
+- [x] a JPEG over 2400 px uploaded through the upload button is stored as `.webp`, long edge 2400, File row type `image/webp`, `metadata.sourceHash` set (checked with a throwaway test replaying `storeUploadedFiles`' hash/shrink/write/row steps on lib modules; the real upload skipped - needs the running app; covered by Post-Completion box check)
+- [x] a PDF upload is stored byte-identical with no `sourceHash` (same throwaway test; the real upload skipped - needs the running app; covered by Post-Completion box check)
+- [x] uploading the same original photo twice is reported as a duplicate (same throwaway test via `uploadDecision`/`dedupeBatch`, plus the restore path `sourceHashOf ?? sha256Hex`; the real upload skipped - needs the running app and database; covered by Post-Completion box check)
+- [x] the stored WebP previews in the file view and analyses with the configured provider (code path read: `image/webp` goes through `generateFilePreviews` -> `resizeImage` and is an inert serve type; the preview pipeline ran on a stored WebP in the throwaway test; the real view and analysis skipped - needs the running app and an AI provider; covered by Post-Completion box check)
+- [x] run full test suite: `npm test`
+- [x] run `npm run build` (ran `npx next build`: the script's `prisma migrate deploy` needs a database, which is not running here)
 
 ### Task 5: [Final] Update documentation
 - [ ] add one line to `CLAUDE.md` under React & Next.js: uploaded single-page raster images are stored as WebP (2400 px max) by `storeUploadedFiles`; `contentHash` and `metadata.sourceHash` hold the original upload's digest

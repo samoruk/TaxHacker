@@ -190,6 +190,26 @@ describe("shrinkImage", () => {
     expect(result.shrunk).toBe(true)
     expect(result.filename).toBe("photo.webp")
     expect(result.mimetype).toBe("image/webp")
+    const out = await sharp(result.buffer).metadata()
+    expect(out.format).toBe("webp")
+    expect(out.width).toBe(500)
+    expect(out.height).toBe(400)
+  })
+
+  // kept small: AV1 encoding on sharp's wasm build takes seconds for a 2400 px image
+  it("converts a real AVIF to WebP", async () => {
+    const buffer = await solid(300, 200).avif().toBuffer()
+    const input = await sharp(buffer).metadata()
+    expect(input.format).toBe("heif")
+    expect(input.compression).toBe("av1")
+    const result = await shrinkImage({ buffer, filename: "photo.avif", mimetype: "image/avif" })
+    expect(result.shrunk).toBe(true)
+    expect(result.filename).toBe("photo.webp")
+    expect(result.mimetype).toBe("image/webp")
+    const out = await sharp(result.buffer).metadata()
+    expect(out.format).toBe("webp")
+    expect(out.width).toBe(300)
+    expect(out.height).toBe(200)
   })
 
   it("keeps PDF bytes", async () => {
