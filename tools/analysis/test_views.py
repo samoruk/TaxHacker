@@ -305,6 +305,61 @@ class PriceHistoryEdgeTests(ViewTestCase):
         )
 
 
+class BlankSpellingTests(ViewTestCase):
+    document = fixture()
+    # the most recent milk purchase has a product name of JS-only whitespace: the item name must win
+    by_suffix(document["items"], "10")["product_name"] = (
+        "\N{ZERO WIDTH NO-BREAK SPACE}\N{IDEOGRAPHIC SPACE}\N{THIN SPACE}"
+    )
+    by_suffix(document["transactions"], "04")["merchant"] = "\N{THIN SPACE}\N{ZERO WIDTH NO-BREAK SPACE}"
+
+    def test_whitespace_only_product_name_never_wins_over_the_item_name(self):
+        self.assertEqual(
+            self.rows(
+                "select distinct product_key, product from price_history where item_id like '%10' or item_id like '%01'"
+            ),
+            [("anchor blue milk 2l", "Anchor blue milk 2l")],
+        )
+
+    def test_whitespace_only_merchant_is_null_not_blank(self):
+        self.assertEqual(
+            self.rows("select merchant, amount from spend_by_merchant where month = '2026-11' and amount = 80"),
+            [(None, 80.0)],
+        )
+        self.assertEqual(self.rows("select count(*) from spend_by_merchant where trim(merchant) = ''"), [(0,)])
+
+
+class PriceRoundingTests(ViewTestCase):
+    document = fixture()
+    template = by_suffix(document["items"], "04")
+    document["items"] += [
+        # 3 / 6.000000000000001 is 0.49999999999999994: Math.round gives 0, sqlite round() gives 1
+        dict(template, id="10000000-0000-4000-8000-000000000097", transaction_id="00000000-0000-4000-8000-000000000003",
+             unit_price_cents=None, total_cents=3, quantity=6.000000000000001, pack_size=1, pack_unit="each"),
+        # 105 / 2 is an exact half cent
+        dict(template, id="10000000-0000-4000-8000-000000000098", transaction_id="00000000-0000-4000-8000-000000000003",
+             unit_price_cents=None, total_cents=105, quantity=2, pack_size=1, pack_unit="each"),
+    ]
+    document["counts"]["items"] += 2
+
+    def test_js_round_expression(self):
+        cases = {0.49999999999999994: 0, 0.5: 1, 262.5: 263, 2.4999999999999996: 2, 0: 0, 7.0: 7, None: None}
+        for value, expected in cases.items():
+            rows = self.rows(f"select {snapshot.js_round('x')} from (select ? as x)", (value,))
+            self.assertEqual(rows, [(expected,)], value)
+
+    def test_just_below_half_rounds_down(self):
+        self.assertEqual(
+            self.rows("select pack_price, per_base, per_base_price from price_history where item_id like '%97'"),
+            [(0.0, "each", 0.0)],
+        )
+
+    def test_exact_half_cent_rounds_up(self):
+        self.assertEqual(
+            self.rows("select pack_price, per_base_price from price_history where item_id like '%98'"), [(0.53, 0.53)]
+        )
+
+
 class TopProductsTests(ViewTestCase):
     def test_rows(self):
         self.assertEqual(

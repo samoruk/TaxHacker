@@ -124,6 +124,7 @@ create table transactions (
   type text,
   total_cents integer,
   currency text,
+  currency_norm text not null,
   category text,
   project text
 );
@@ -159,16 +160,25 @@ create index items_product on items (product_key);
 create index transactions_day on transactions (day);
 """
 
-# sqlite's default trim strips only spaces; the views trim the JS trim() set, as snapshot_currency does
+# sqlite's default trim strips only spaces; the views trim the JS trim() set, as normalize_currency does
 TRIM_CHARS = f"char({', '.join(str(ord(char)) for char in JS_WHITESPACE_CHARS)})"
 
-# spend.ts counted(): currency compared after null to empty, trim and uppercase on both sides
-COUNTED = f"""
+
+# Math.round for a value >= 0: sqlite round() adds 0.5 first, so 0.49999999999999994 becomes 1
+def js_round(expr: str) -> str:
+    return f"(cast({expr} as integer) + ({expr} - cast({expr} as integer) >= 0.5))"
+
+
+def display_spelling(expr: str) -> str:
+    return f"nullif(trim(coalesce({expr}, ''), {TRIM_CHARS}), '')"
+
+
+# spend.ts counted(): currency compared after null to empty, trim and uppercase on both sides, done once in Python
+COUNTED = """
   select t.id, t.day, substr(t.day, 1, 7) as month, t.issued_at, t.merchant, t.merchant_key, t.category,
     t.total_cents
   from transactions t cross join snapshot s
-  where t.type = 'expense' and t.total_cents is not null and t.day is not null
-    and upper(trim(coalesce(t.currency, ''), {TRIM_CHARS})) = upper(trim(coalesce(s.currency, ''), {TRIM_CHARS}))
+  where t.type = 'expense' and t.total_cents is not null and t.day is not null and t.currency_norm = s.currency
 """
 
 VIEWS = f"""
@@ -181,9 +191,9 @@ group by month, category;
 create view spend_by_merchant as
 with counted as ({COUNTED}),
 named as (
-  select *, first_value(trim(coalesce(merchant, ''), {TRIM_CHARS}))
-    over (partition by merchant_key order by issued_at desc, id desc) as spelling
-  from counted
+  select *, first_value(display) over (partition by merchant_key order by display is null, issued_at desc, id desc)
+    as spelling
+  from (select *, {display_spelling("merchant")} as display from counted)
 )
 select spelling as merchant, month, sum(total_cents) / 100.0 as amount, count(*) as receipts
 from named
@@ -211,25 +221,25 @@ having sum(cents) <> 0;
 create view price_history as
 with purchases as (
   select i.id as item_id, i.transaction_id, i.product_key,
-    case when trim(coalesce(i.product_name, ''), {TRIM_CHARS}) <> '' then trim(i.product_name, {TRIM_CHARS})
-      else trim(coalesce(i.name, ''), {TRIM_CHARS}) end as spelling,
-    t.day, t.issued_at, trim(coalesce(t.merchant, ''), {TRIM_CHARS}) as merchant,
+    coalesce({display_spelling("i.product_name")}, {display_spelling("i.name")}) as spelling,
+    t.day, t.issued_at, {display_spelling("t.merchant")} as merchant,
     i.quantity, i.unit_price_cents, i.total_cents, i.pack_size, i.pack_unit,
+    case when i.quantity > 0 then i.total_cents * 1.0 / i.quantity end as pack_ratio,
     case when i.pack_unit in ('g', 'ml', 'each') and i.quantity > 0 and i.pack_size > 0
-      then round(i.total_cents * 1.0 / (i.quantity * i.pack_size) * (case i.pack_unit when 'each' then 1 else 1000 end))
-    end as per_base_cents
+      then i.total_cents * 1.0 / (i.quantity * i.pack_size) * (case i.pack_unit when 'each' then 1 else 1000 end)
+    end as per_base_ratio
   from items i join transactions t on t.id = i.transaction_id cross join snapshot s
   where t.type = 'expense' and t.day is not null and i.total_cents > 0 and i.product_key <> ''
-    and upper(trim(coalesce(t.currency, ''), {TRIM_CHARS})) = upper(trim(coalesce(s.currency, ''), {TRIM_CHARS}))
+    and t.currency_norm = s.currency
 )
 select product_key,
-  first_value(spelling) over (partition by product_key order by issued_at desc, item_id desc) as product,
+  first_value(spelling) over (partition by product_key order by spelling is null, issued_at desc, item_id desc)
+    as product,
   day, merchant,
-  (case when unit_price_cents > 0 then unit_price_cents when quantity > 0 then round(total_cents * 1.0 / quantity) end)
-    / 100.0 as pack_price,
-  case when per_base_cents is not null then (case pack_unit when 'g' then 'kg' when 'ml' then 'L' else 'each' end)
+  (case when unit_price_cents > 0 then unit_price_cents else {js_round("pack_ratio")} end) / 100.0 as pack_price,
+  case when per_base_ratio is not null then (case pack_unit when 'g' then 'kg' when 'ml' then 'L' else 'each' end)
   end as per_base,
-  per_base_cents / 100.0 as per_base_price,
+  {js_round("per_base_ratio")} / 100.0 as per_base_price,
   quantity, total_cents / 100.0 as amount, item_id, transaction_id
 from purchases;
 
@@ -262,8 +272,9 @@ def item_product_key(item: dict) -> str:
     return product_key(item.get("product_name")) or product_key(item.get("name"))
 
 
-def snapshot_currency(default_currency: object) -> str:
-    return default_currency.strip(JS_WHITESPACE_CHARS).upper() if isinstance(default_currency, str) else ""
+# the default and every receipt's currency get the same normalising, so the views compare plain equality
+def normalize_currency(currency: object) -> str:
+    return currency.strip(JS_WHITESPACE_CHARS).upper() if isinstance(currency, str) else ""
 
 
 def insert_rows(db: sqlite3.Connection, table: str, columns: tuple[str, ...], rows: list[tuple]) -> None:
@@ -276,9 +287,10 @@ def write_snapshot(db: sqlite3.Connection, document: dict, host: str, taken_at: 
     insert_rows(
         db,
         "transactions",
-        TRANSACTION_COLUMNS + ("merchant_key",),
+        TRANSACTION_COLUMNS + ("merchant_key", "currency_norm"),
         [
-            tuple(row.get(column) for column in TRANSACTION_COLUMNS) + (product_key(row.get("merchant")),)
+            tuple(row.get(column) for column in TRANSACTION_COLUMNS)
+            + (product_key(row.get("merchant")), normalize_currency(row.get("currency")))
             for row in document["transactions"]
         ],
     )
@@ -313,7 +325,7 @@ def write_snapshot(db: sqlite3.Connection, document: dict, host: str, taken_at: 
         raise SnapshotError(f"{orphans} items reference a transaction missing from the export")
     db.execute(
         "insert into snapshot values (?, ?, ?, ?, ?, ?, ?, ?)",
-        (taken_at, host, document["box_commit"], snapshot_currency(document["default_currency"]))
+        (taken_at, host, document["box_commit"], normalize_currency(document["default_currency"]))
         + tuple(inserted[table] for table in TABLES),
     )
     db.commit()

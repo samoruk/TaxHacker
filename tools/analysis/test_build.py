@@ -65,7 +65,7 @@ class BuildTests(BuildTestCase):
         self.assertEqual(
             self.columns("transactions"),
             ["id", "day", "issued_at", "merchant", "merchant_key", "name", "type", "total_cents", "currency",
-             "category", "project"],
+             "currency_norm", "category", "project"],
         )
         self.assertEqual(
             self.columns("items"),
@@ -163,14 +163,14 @@ class KeyTests(unittest.TestCase):
         self.assertEqual(snapshot.product_key(None), "")
         self.assertEqual(snapshot.product_key("   "), "")
 
-    def test_snapshot_currency(self):
-        self.assertEqual(snapshot.snapshot_currency(" nzd "), "NZD")
-        self.assertEqual(snapshot.snapshot_currency(None), "")
+    def test_normalize_currency(self):
+        self.assertEqual(snapshot.normalize_currency(" nzd "), "NZD")
+        self.assertEqual(snapshot.normalize_currency(None), "")
 
-    def test_snapshot_currency_trims_the_js_trim_set(self):
-        self.assertEqual(snapshot.snapshot_currency("\N{ZERO WIDTH NO-BREAK SPACE}nzd\N{NO-BREAK SPACE}"), "NZD")
+    def test_normalize_currency_trims_the_js_trim_set(self):
+        self.assertEqual(snapshot.normalize_currency("\N{ZERO WIDTH NO-BREAK SPACE}nzd\N{NO-BREAK SPACE}"), "NZD")
         self.assertEqual(
-            snapshot.snapshot_currency("nzd\N{INFORMATION SEPARATOR FOUR}"), "NZD\N{INFORMATION SEPARATOR FOUR}"
+            snapshot.normalize_currency("nzd\N{INFORMATION SEPARATOR FOUR}"), "NZD\N{INFORMATION SEPARATOR FOUR}"
         )
 
 
@@ -454,6 +454,31 @@ class CurrencyTrimTests(BuildTestCase):
         self.build(document)
         self.assertEqual(query(self.out, "select currency from snapshot"), [("NZD",)])
         self.assertEqual(self.spend(), baseline)
+
+    def test_thin_space_and_bom_padding_on_the_default_and_a_receipt(self):
+        self.build()
+        baseline = self.spend()
+        document = fixture()
+        document["default_currency"] = "\N{THIN SPACE}nzd\N{ZERO WIDTH NO-BREAK SPACE}"
+        first = next(row for row in document["transactions"] if row["currency"] == "NZD")
+        first["currency"] = "\N{ZERO WIDTH NO-BREAK SPACE}nzd\N{THIN SPACE}"
+        self.build(document)
+        self.assertEqual(query(self.out, "select currency from snapshot"), [("NZD",)])
+        self.assertEqual(
+            query(self.out, "select currency, currency_norm from transactions where id = ?", (first["id"],)),
+            [("\N{ZERO WIDTH NO-BREAK SPACE}nzd\N{THIN SPACE}", "NZD")],
+        )
+        self.assertEqual(self.spend(), baseline)
+
+    def test_currency_norm_is_never_null(self):
+        document = fixture()
+        document["transactions"][0]["currency"] = None
+        self.build(document)
+        self.assertEqual(query(self.out, "select count(*) from transactions where currency_norm = ''"), [(1,)])
+
+    def test_views_compare_the_stored_currency_not_sqlite_upper(self):
+        # sqlite upper() folds ASCII only, JS toUpperCase() folds all of Unicode
+        self.assertNotIn("upper(", snapshot.VIEWS.lower())
 
 
 if __name__ == "__main__":
