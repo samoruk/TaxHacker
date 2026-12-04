@@ -1,5 +1,6 @@
 "use server"
 
+import { AI_MODEL_PRICES_SETTING } from "@/ai/pricing"
 import {
   categoryFormSchema,
   currencyFormSchema,
@@ -9,6 +10,7 @@ import {
 } from "@/forms/settings"
 import { userFormSchema } from "@/forms/users"
 import { ActionState } from "@/lib/actions"
+import { priceOverridesFromForm } from "@/lib/ai-usage/price-form"
 import { getCurrentUser } from "@/lib/auth"
 import { codeFromName, randomHexColor } from "@/lib/utils"
 import { createCategory, deleteCategory, updateCategory } from "@/models/categories"
@@ -46,6 +48,24 @@ export async function saveSettingsAction(
   revalidatePath("/settings")
   redirect("/settings")
   // return { success: true }
+}
+
+export async function saveAiPricesAction(
+  _prevState: ActionState<null> | null,
+  formData: FormData
+): Promise<ActionState<null>> {
+  const user = await getCurrentUser()
+  const parsed = priceOverridesFromForm(formData.entries())
+  if (!parsed.success) return { success: false, error: parsed.error }
+
+  try {
+    await updateSettings(user.id, AI_MODEL_PRICES_SETTING, JSON.stringify(parsed.data))
+  } catch (error) {
+    console.error("Failed to save AI model prices:", error)
+    return { success: false, error: "Failed to save the prices" }
+  }
+  revalidatePath("/settings/llm")
+  return { success: true }
 }
 
 export async function saveProfileAction(

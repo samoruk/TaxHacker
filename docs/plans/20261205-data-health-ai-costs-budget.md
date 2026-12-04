@@ -176,13 +176,14 @@
 - Create: `components/settings/ai-prices-form.tsx`
 - Modify: `app/(app)/settings/actions.ts`
 - Modify: `app/(app)/insights/page.tsx`
+- ➕ Create: `lib/ai-usage/price-form.ts`, `lib/ai-usage/price-form.test.ts` (pure price form parser and model list)
 
-- [ ] `usageByMonth`, `usageByKind`, `costPerAnalysis` per Technical Details, months via `aucklandMonth`
-- [ ] Settings → LLM: this month and last 6 months (calls, tokens, cost in US$, cache read share), this month's cost split by kind, cost per analysis per model, a note when calls have no price
-- [ ] price override form per model seen in usage or in `MODEL_PRICES` (blank = use the built-in price); saved to `ai_model_prices`
-- [ ] `/insights`: one tile "AI cost" for the selected range
-- [ ] write tests: Auckland month boundary, calls without price counted separately, per-kind totals, per-model averages exclude failed calls
-- [ ] run tests and `npm run lint` - must pass before task 7
+- [x] `usageByMonth`, `usageByKind`, `costPerAnalysis` per Technical Details, months via `aucklandMonth`
+- [x] Settings → LLM: this month and last 6 months (calls, tokens, cost in US$, cache read share), this month's cost split by kind, cost per analysis per model, a note when calls have no price
+- [x] price override form per model seen in usage or in `MODEL_PRICES` (blank = use the built-in price); saved to `ai_model_prices`
+- [x] `/insights`: one tile "AI cost" for the selected range
+- [x] write tests: Auckland month boundary, calls without price counted separately, per-kind totals, per-model averages exclude failed calls
+- [x] run tests and `npm run lint` - must pass before task 7
 
 ### Task 7: Compare models on a saved receipt
 

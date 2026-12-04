@@ -2,6 +2,7 @@ import { BarList } from "@/components/insights/bar-list"
 import { MonthChart } from "@/components/insights/month-chart"
 import { PriceChanges } from "@/components/insights/price-changes"
 import { RangePicker } from "@/components/insights/range-picker"
+import { formatUsd, usageInRange } from "@/lib/ai-usage/summary"
 import { getCurrentUser } from "@/lib/auth"
 import { foldStores, insightsHref, monthLabel } from "@/lib/insights/format"
 import {
@@ -16,6 +17,7 @@ import {
   spendBySubCategory,
 } from "@/lib/insights/spend"
 import { formatMoney } from "@/lib/items/aggregate"
+import { getAiUsage } from "@/models/ai-usage"
 import { getSettings } from "@/models/settings"
 import { getSpendTransactions } from "@/models/stats"
 import { getProductItemRows } from "@/models/transaction-items"
@@ -38,13 +40,19 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   )
 }
 
-function Stat({ label, value }: { label: string; value: string }): React.ReactElement {
+function Stat({ label, value, detail }: { label: string; value: string; detail?: string }): React.ReactElement {
   return (
     <div className="flex flex-col gap-1 rounded-md border p-4">
       <span className="text-sm text-muted-foreground">{label}</span>
       <span className="text-2xl font-semibold">{value}</span>
+      {detail && <span className="text-xs text-muted-foreground">{detail}</span>}
     </div>
   )
+}
+
+function aiCostDetail(calls: number, unpriced: number): string {
+  const text = `${calls} AI call${calls === 1 ? "" : "s"}`
+  return unpriced ? `${text}, ${unpriced} without a price` : text
 }
 
 export default async function InsightsPage({
@@ -58,6 +66,7 @@ export default async function InsightsPage({
   const currency = settings.default_currency ?? ""
   const transactions = await getSpendTransactions(user.id)
   const rows = await getProductItemRows(user.id)
+  const aiUsage = await getAiUsage(user.id)
 
   const allMonths = spendByMonth(transactions, currency).months.map((month) => month.month)
   const range = monthRange(params.from, params.to)
@@ -68,6 +77,7 @@ export default async function InsightsPage({
   const subCategories = spendBySubCategory(scoped, rows, currency)
   const stores = foldStores(spendByStore(scoped, currency), STORE_LIMIT)
   const changes = priceChanges(inMonthRange(rows, range), currency)
+  const aiCost = usageInRange(aiUsage, range)
 
   return (
     <>
@@ -93,11 +103,16 @@ export default async function InsightsPage({
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5">
               <Stat label="Spend" value={formatMoney(spend, currency)} />
               <Stat label="Receipts" value={String(basket.receipts)} />
               <Stat label="Average basket" value={formatMoney(basket.mean, currency)} />
               <Stat label="Median basket" value={formatMoney(basket.median, currency)} />
+              <Stat
+                label="AI cost"
+                value={formatUsd(aiCost.costMicroUsd)}
+                detail={aiCostDetail(aiCost.calls, aiCost.unpriced)}
+              />
             </div>
 
             {byMonth.otherCurrencies.length > 0 && (
