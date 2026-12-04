@@ -51,8 +51,11 @@ SYNONYMS = {
     "others": "other",
 }
 
-# the JS \s set: Python's \s differs (it adds U+001C..U+001F and drops U+FEFF)
-JS_WHITESPACE = re.compile("[\t\n\v\f\r    -     　﻿]+")
+# the JS \s and trim() set: Python's \s and str.strip() differ (they add U+001C..U+001F and drop U+FEFF)
+JS_WHITESPACE_CHARS = (
+    "\t\n\v\f\r \u00a0\u1680" + "".join(map(chr, range(0x2000, 0x200B))) + "\u2028\u2029\u202f\u205f\u3000\ufeff"
+)
+JS_WHITESPACE = re.compile(f"[{re.escape(JS_WHITESPACE_CHARS)}]+")
 
 
 # JS `.replace(/\s+/g, " ").trim()`: once every run is one space, trim only has spaces left to strip

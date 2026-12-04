@@ -218,12 +218,12 @@
 - Create: `tools/analysis/test_cli.py`
 - Modify: `tools/analysis/test_build.py` (➕ review fixes)
 
-- [ ] ➕ (Codex review of 749c409, MINOR) parity test: parse only string literals outside `//` and `/* */`
+- [x] ➕ (Codex review of 749c409, MINOR) parity test: parse only string literals outside `//` and `/* */`
       comments in the `SUB_CATEGORIES` / `SYNONYMS` blocks, assert the whole block was consumed, and compare
       behaviour (sample inputs through both normalisers' rules) rather than exact source lines of the function
-- [ ] ➕ (MINOR) schema: ids and codes `NOT NULL`; before publishing, check every item's `transaction_id`
+- [x] ➕ (MINOR) schema: ids and codes `NOT NULL`; before publishing, check every item's `transaction_id`
       exists in `transactions` (fail like a count mismatch); tests with a missing id and an orphan item
-- [ ] ➕ (MINOR) key docs: say keys match the app except for characters whose casing differs between the
+- [x] ➕ (MINOR) key docs: say keys match the app except for characters whose casing differs between the
       Python and Node Unicode versions (no exact-parity promise); default currency trimmed with the same JS
       `trim()` set the views use; test a BOM/nbsp-padded currency
 - [ ] `argparse`: `--host`, `--out`, `--max-age-minutes`

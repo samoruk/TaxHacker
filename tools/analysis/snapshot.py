@@ -10,7 +10,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
-from subcategories import collapse_whitespace, normalize_sub_category
+from subcategories import JS_WHITESPACE_CHARS, collapse_whitespace, normalize_sub_category
 
 DEFAULT_HOST = "192.168.42.190"
 EXPORT_SQL = Path(__file__).with_name("export.sql")
@@ -110,7 +110,7 @@ def fetch(host: str) -> dict:
 
 SCHEMA = """
 create table transactions (
-  id text primary key,
+  id text primary key not null,
   day text,
   issued_at text,
   merchant text,
@@ -123,7 +123,7 @@ create table transactions (
   project text
 );
 create table items (
-  id text primary key,
+  id text primary key not null,
   transaction_id text not null,
   name text,
   product_name text,
@@ -137,8 +137,8 @@ create table items (
   pack_size real,
   pack_unit text
 );
-create table categories (code text primary key, name text);
-create table projects (code text primary key, name text);
+create table categories (code text primary key not null, name text);
+create table projects (code text primary key not null, name text);
 create table snapshot (
   taken_at text not null,
   host text not null,
@@ -154,8 +154,8 @@ create index items_product on items (product_key);
 create index transactions_day on transactions (day);
 """
 
-# sqlite's default trim strips only spaces, JS trim() strips more
-TRIM_CHARS = "char(32, 9, 10, 11, 12, 13, 160)"
+# sqlite's default trim strips only spaces; the views trim the JS trim() set, as snapshot_currency does
+TRIM_CHARS = f"char({', '.join(str(ord(char)) for char in JS_WHITESPACE_CHARS)})"
 
 # spend.ts counted(): currency compared after null to empty, trim and uppercase on both sides
 COUNTED = f"""
@@ -247,6 +247,7 @@ CODE_COLUMNS = ("code", "name")
 TABLES = ("transactions", "items", "categories", "projects")
 
 
+# productKey() of the app, except characters whose case mapping differs between Python's and Node's Unicode versions
 def product_key(name: str | None) -> str:
     return collapse_whitespace(unicodedata.normalize("NFC", name or "")).lower()
 
@@ -257,7 +258,7 @@ def item_product_key(item: dict) -> str:
 
 
 def snapshot_currency(default_currency: object) -> str:
-    return default_currency.strip().upper() if isinstance(default_currency, str) else ""
+    return default_currency.strip(JS_WHITESPACE_CHARS).upper() if isinstance(default_currency, str) else ""
 
 
 def insert_rows(db: sqlite3.Connection, table: str, columns: tuple[str, ...], rows: list[tuple]) -> None:
@@ -300,6 +301,11 @@ def write_snapshot(db: sqlite3.Connection, document: dict, host: str, taken_at: 
     ]
     if wrong:
         raise SnapshotError(f"row counts differ from the box: {', '.join(wrong)}")
+    orphans = db.execute(
+        "select count(*) from items i where not exists (select 1 from transactions t where t.id = i.transaction_id)"
+    ).fetchone()[0]
+    if orphans:
+        raise SnapshotError(f"{orphans} items reference a transaction missing from the export")
     db.execute(
         "insert into snapshot values (?, ?, ?, ?, ?, ?, ?, ?)",
         (taken_at, host, document["box_commit"], snapshot_currency(document["default_currency"]))

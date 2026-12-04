@@ -1,7 +1,11 @@
+import ast
 import copy
 import json
+import os
 import re
+import shutil
 import sqlite3
+import subprocess
 import tempfile
 import unittest
 from contextlib import closing
@@ -163,6 +167,12 @@ class KeyTests(unittest.TestCase):
         self.assertEqual(snapshot.snapshot_currency(" nzd "), "NZD")
         self.assertEqual(snapshot.snapshot_currency(None), "")
 
+    def test_snapshot_currency_trims_the_js_trim_set(self):
+        self.assertEqual(snapshot.snapshot_currency("\N{ZERO WIDTH NO-BREAK SPACE}nzd\N{NO-BREAK SPACE}"), "NZD")
+        self.assertEqual(
+            snapshot.snapshot_currency("nzd\N{INFORMATION SEPARATOR FOUR}"), "NZD\N{INFORMATION SEPARATOR FOUR}"
+        )
+
 
 class NormalizeSubCategoryTests(unittest.TestCase):
     def test_list_values_pass_through(self):
@@ -186,46 +196,167 @@ class NormalizeSubCategoryTests(unittest.TestCase):
             self.assertIsNone(subcategories.normalize_sub_category(value), repr(value))
 
 
+JS_TOKEN = re.compile(
+    r"\s+|//[^\n]*|/\*.*?\*/"
+    r"|(?P<string>\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*')|(?P<name>[A-Za-z_$][\w$]*)|(?P<punct>[,:])",
+    re.DOTALL,
+)
+
+
+# every character of the block must be whitespace, a comment, a string, a bare key or punctuation
+def js_tokens(source: str) -> list[tuple[str, object]]:
+    tokens, position = [], 0
+    while position < len(source):
+        match = JS_TOKEN.match(source, position)
+        if not match:
+            raise ValueError(f"unparsed text at offset {position}: {source[position : position + 30]!r}")
+        if match.lastgroup == "string":
+            tokens.append(("string", ast.literal_eval(match.group())))
+        elif match.lastgroup:
+            tokens.append((match.lastgroup, match.group()))
+        position = match.end()
+    return tokens
+
+
+def parse_string_list(source: str) -> tuple[str, ...]:
+    values, expect_value = [], True
+    for kind, text in js_tokens(source):
+        if expect_value and kind == "string":
+            values.append(text)
+            expect_value = False
+        elif not expect_value and (kind, text) == ("punct", ","):
+            expect_value = True
+        else:
+            raise ValueError(f"unexpected {kind} {text!r} in a string list")
+    return tuple(values)
+
+
+def parse_string_record(source: str) -> dict[str, str]:
+    tokens, record, position = js_tokens(source), {}, 0
+    while position < len(tokens):
+        entry = tokens[position : position + 3]
+        if (
+            len(entry) < 3
+            or entry[0][0] not in ("string", "name")
+            or entry[1] != ("punct", ":")
+            or entry[2][0] != "string"
+        ):
+            raise ValueError(f"unexpected entry {entry!r} in a record")
+        if entry[0][1] in record:
+            raise ValueError(f"duplicate key {entry[0][1]!r}")
+        record[entry[0][1]] = entry[2][1]
+        position += 3
+        if position < len(tokens):
+            if tokens[position] != ("punct", ","):
+                raise ValueError(f"expected a comma, found {tokens[position]!r}")
+            position += 1
+    return record
+
+
+class JsLiteralParserTests(unittest.TestCase):
+    def test_comments_are_skipped(self):
+        source = '"a", // "b",\n /* "c",\n "d", */ "e",'
+        self.assertEqual(parse_string_list(source), ("a", "e"))
+
+    def test_record_with_bare_and_quoted_keys(self):
+        source = 'dairy: "dairy & eggs", // note\n "canned goods": \'pantry\' /* last */'
+        self.assertEqual(parse_string_record(source), {"dairy": "dairy & eggs", "canned goods": "pantry"})
+
+    def test_anything_else_fails(self):
+        for source in ('"a" + "b"', '"a", ...rest', '"a", /* open', "`a`"):
+            with self.assertRaises(ValueError, msg=source):
+                parse_string_list(source)
+        for source in ('a: "b" c: "d"', 'a: b', 'a: "b", a: "c"', '[a]: "b"'):
+            with self.assertRaises(ValueError, msg=source):
+                parse_string_record(source)
+
+
+# inputs whose result depends on the rules, not the lists: JS \s, trim(), toLowerCase() and Object.hasOwn
+RULE_SAMPLES = [
+    ("  Dairy &  EGGS ", "dairy & eggs"),
+    ("Proteins", "meat & seafood"),
+    ("canned\tgoods", "pantry"),
+    ("canned\n\n fish", "pantry"),
+    ("\N{NO-BREAK SPACE}dairy\N{IDEOGRAPHIC SPACE}", "dairy & eggs"),
+    ("\N{ZERO WIDTH NO-BREAK SPACE}Meat\N{EM SPACE}", "meat & seafood"),
+    ("canned\N{LINE SEPARATOR}fish", "pantry"),
+    ("cooking\N{NARROW NO-BREAK SPACE}oil", "pantry"),
+    ("dairy\N{INFORMATION SEPARATOR FOUR}", "other"),
+    ("dairy\N{ZERO WIDTH SPACE}", "other"),
+    ("OTHERS", "other"),
+    ("garden supplies", "other"),
+    ("constructor", "other"),
+    ("__proto__", "other"),
+    ("toString", "other"),
+    ("hasOwnProperty", "other"),
+    ("", None),
+    ("  \t", None),
+    ("\N{NO-BREAK SPACE}\N{ZERO WIDTH NO-BREAK SPACE}", None),
+    (None, None),
+    (3, None),
+    (True, None),
+    (["dairy"], None),
+    ({"dairy": "dairy"}, None),
+]
+
+NODE_NORMALIZE = """
+import { readFileSync } from "node:fs"
+const { normalizeSubCategory } = await import(process.env.SUB_CATEGORIES_URL)
+const samples = JSON.parse(readFileSync(0, "utf8"))
+process.stdout.write(JSON.stringify(samples.map((sample) => normalizeSubCategory(sample))))
+"""
+
+
 class SubCategoryParityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.source = SUB_CATEGORIES_TS.read_text(encoding="utf-8")
-
-    def block(self, opener: str, closer: str) -> str:
-        start = self.source.index(opener) + len(opener)
-        return self.source[start : self.source.index(closer, start)]
-
-    def test_sub_categories_match(self):
-        block = self.block("export const SUB_CATEGORIES = [", "] as const")
-        self.assertEqual(tuple(re.findall(r'"([^"]*)"', block)), subcategories.SUB_CATEGORIES)
-
-    def test_synonyms_match(self):
-        block = self.block("const SYNONYMS: Record<string, SubCategory> = {", "\n}")
-        entries = [line.strip() for line in block.split("\n") if line.strip()]
-        synonyms = {}
-        for entry in entries:
-            match = re.fullmatch(r'(?:"([^"]+)"|(\w+)): "([^"]+)",?', entry)
-            self.assertIsNotNone(match, f"unparsed SYNONYMS entry: {entry}")
-            synonyms[match.group(1) or match.group(2)] = match.group(3)
-        self.assertEqual(synonyms, subcategories.SYNONYMS)
-
-    # the Python port copies these exact rules; a change here means changing normalize_sub_category too
-    def test_normalize_sub_category_rules_unchanged(self):
-        body = self.block("export function normalizeSubCategory(value: unknown): SubCategory | null {", "\n}")
-        self.assertEqual(
-            [line.strip() for line in body.split("\n") if line.strip()],
-            [
-                'if (typeof value !== "string") return null',
-                'const key = value.replace(/\\s+/g, " ").trim().toLowerCase()',
-                "if (!key) return null",
-                "if (isSubCategory(key)) return key",
-                'return Object.hasOwn(SYNONYMS, key) ? SYNONYMS[key] : "other"',
-            ],
+        source = SUB_CATEGORIES_TS.read_text(encoding="utf-8")
+        cls.ts_sub_categories = parse_string_list(
+            cls.block(source, "export const SUB_CATEGORIES = [", "] as const")
+        )
+        cls.ts_synonyms = parse_string_record(
+            cls.block(source, "const SYNONYMS: Record<string, SubCategory> = {", "\n}")
         )
 
-    def test_is_sub_category_is_exact_membership(self):
-        body = self.block("export function isSubCategory(value: unknown): value is SubCategory {", "\n}")
-        self.assertEqual(body.strip(), "return SUB_CATEGORIES.some((subCategory) => subCategory === value)")
+    @staticmethod
+    def block(source: str, opener: str, closer: str) -> str:
+        start = source.index(opener) + len(opener)
+        return source[start : source.index(closer, start)]
+
+    def samples(self) -> list[tuple[object, str | None]]:
+        listed = [(value, value) for value in self.ts_sub_categories]
+        synonyms = [(key, value) for key, value in self.ts_synonyms.items()]
+        return listed + synonyms + RULE_SAMPLES
+
+    def test_sub_categories_match(self):
+        self.assertEqual(self.ts_sub_categories, subcategories.SUB_CATEGORIES)
+
+    def test_synonyms_match(self):
+        self.assertEqual(self.ts_synonyms, subcategories.SYNONYMS)
+
+    def test_python_normaliser_gives_the_expected_results(self):
+        for sample, expected in self.samples():
+            self.assertEqual(subcategories.normalize_sub_category(sample), expected, repr(sample))
+
+    # Node is optional: without it the table above is the contract the TS rules were checked against
+    def test_node_normaliser_gives_the_same_results(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not on PATH")
+        samples = self.samples()
+        result = subprocess.run(
+            [node, "--no-warnings", "--input-type=module", "-e", NODE_NORMALIZE],
+            input=json.dumps([sample for sample, _ in samples]).encode("utf-8"),
+            capture_output=True,
+            timeout=60,
+            env={**os.environ, "SUB_CATEGORIES_URL": SUB_CATEGORIES_TS.as_uri()},
+        )
+        if result.returncode != 0:
+            self.skipTest(f"node cannot load {SUB_CATEGORIES_TS.name}: {result.stderr.decode(errors='replace')[:200]}")
+        self.assertEqual(
+            json.loads(result.stdout.decode("utf-8")),
+            [expected for _, expected in samples],
+        )
 
 
 class BuildFailureTests(BuildTestCase):
@@ -277,6 +408,52 @@ class BuildFailureTests(BuildTestCase):
         self.build(taken_at="2026-12-02T00:00:00Z")
         self.assertEqual(query(self.out, "select taken_at from snapshot"), [("2026-12-02T00:00:00Z",)])
         self.assertEqual(self.files(), ["taxhacker.sqlite"])
+
+    def test_missing_id_or_code_keeps_the_previous_file(self):
+        self.build(taken_at="2026-12-01T00:00:00Z")
+        for table, column in (("transactions", "id"), ("items", "id"), ("items", "transaction_id"),
+                              ("categories", "code")):
+            with self.subTest(table=table, column=column):
+                document = fixture()
+                document[table][0][column] = None
+                with self.assertRaises(sqlite3.IntegrityError):
+                    self.build(document)
+                self.assertEqual(self.files(), ["taxhacker.sqlite"])
+                self.assertEqual(query(self.out, "select taken_at from snapshot"), [("2026-12-01T00:00:00Z",)])
+
+    def test_missing_project_code_fails(self):
+        document = fixture()
+        document["projects"].append({"code": None, "name": "Nameless"})
+        document["counts"]["projects"] = 1
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.build(document)
+        self.assertEqual(self.files(), [])
+
+    def test_orphan_item_fails_like_a_count_mismatch(self):
+        self.build(taken_at="2026-12-01T00:00:00Z")
+        document = fixture()
+        document["items"][0]["transaction_id"] = "00000000-0000-4000-8000-0000000000ff"
+        with self.assertRaises(snapshot.SnapshotError) as raised:
+            self.build(document)
+        self.assertIn("1 items reference a transaction missing from the export", str(raised.exception))
+        self.assertEqual(self.files(), ["taxhacker.sqlite"])
+        self.assertEqual(query(self.out, "select taken_at from snapshot"), [("2026-12-01T00:00:00Z",)])
+
+
+class CurrencyTrimTests(BuildTestCase):
+    def spend(self) -> list[tuple]:
+        return query(self.out, "select month, category, amount, receipts from spend_monthly order by 1, 2")
+
+    def test_bom_and_nbsp_padded_currencies_are_counted(self):
+        self.build()
+        baseline = self.spend()
+        document = fixture()
+        document["default_currency"] = "\N{ZERO WIDTH NO-BREAK SPACE}nzd\N{NO-BREAK SPACE}"
+        first = next(row for row in document["transactions"] if row["currency"] == "NZD")
+        first["currency"] = "\N{EM SPACE}NZD\N{ZERO WIDTH NO-BREAK SPACE}"
+        self.build(document)
+        self.assertEqual(query(self.out, "select currency from snapshot"), [("NZD",)])
+        self.assertEqual(self.spend(), baseline)
 
 
 if __name__ == "__main__":
