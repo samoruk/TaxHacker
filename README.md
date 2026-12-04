@@ -71,7 +71,17 @@ These features are aimed at grocery receipts and work with line items (the `item
 - **Export line items (CSV)** in the export dialog writes one row per item with the same filters as the transactions export, including pack and price per kg/L/each
 - uploading a file whose bytes are already stored is refused with a link to the existing file; saving a transaction that matches an existing one (same currency, total within a cent, date within a day, similar merchant) shows both and asks "Save anyway" or "Cancel"
 - **Take photo** (phones only) opens the camera, downscales the shot in the browser and uploads it straight to Unsorted, so the photo does not stay in the phone's gallery
-- **Rebuild item data** under Settings → Backups creates item rows for older transactions that have items only in their extra data, fills missing product names and packs, and hashes old files for the duplicate check; backups now include line items, and a restore runs the rebuild afterwards
+- **Rebuild item data** under Settings → Backups creates item rows for older transactions that have items only in their extra data, fills missing product names and packs, moves sub-categories onto the fixed list, and hashes old files for the duplicate check; backups now include line items, and a restore runs the rebuild afterwards
+
+#### Item checks and product names
+
+- item sub-categories come from one fixed list (fresh produce, meat & seafood, dairy & eggs, bakery, deli, pantry, frozen, snacks & sweets, drinks, alcohol, household, personal care, baby, health, discount, fees, other); the model is given the list, every save maps older free-text values onto it (unknown ones become "other"), and **Preview sub-category changes** next to Rebuild item data shows the from → to counts before the rebuild changes anything
+- the model is asked to list every line, discounts (negative) and fees included, so the items add up to the total; the review form and the transaction page say "Items add up to $X, receipt total $Y, $Z missing/over" when they are more than 2 cents apart
+- **Items don't add up** in the transactions list filters shows the saved receipts whose items are off the total by more than $1
+- **Re-extract items with AI** on a transaction with a file (highlighted when the items are off the total) reads the receipt again and shows the current and new items side by side, each with its sum against the total; **Accept new items** replaces only the items (other fields stay), **Discard** changes nothing
+- **Possible duplicates** on the Items page pairs product names that look like the same product (similar or contained names, same sub-category, compatible pack); **Merge into A/B** moves every purchase to the kept name, **Not the same** hides the pair for good, and a pair whose product is already gone fails instead of renaming
+- **Ask AI** there sends the product names to the AI for more pairs, marked "AI"; it only suggests, nothing is merged until you press Merge
+- new analyses and re-extracts get up to 300 known product names (most recently bought first), so the model reuses an existing name for the same product
 
 ### `2` Multi-currency support with automatic conversion (even for crypto)
 
@@ -123,6 +133,8 @@ Once all documents have been uploaded and analyzed, you can view, filter and exp
 
 ![Self-hosting](docs/screenshots/exported_archive.png)
 
+When the app runs on the box setup in [deploy/box/README.md](deploy/box/README.md), the sidebar footer shows the age of the last good daily backup and of the newest copy pulled to a laptop (for example "Backup 3 h · laptop 2 d"), green, amber or red, with the dates in the tooltip. The laptop copy is a Windows scheduled task that pulls and checks each day's backup over ssh; see [deploy/laptop/README.md](deploy/laptop/README.md).
+
 ### `7` Reports library for HTML recommendations
 
 **Reports** in the sidebar keeps single-page HTML reports made elsewhere (AI write-ups, advisor exports) in one place.
@@ -131,6 +143,15 @@ Once all documents have been uploaded and analyzed, you can view, filter and exp
 - find them by full-text search over the page text and by tags; rename, tag, replace the file, download or delete
 - a report opens full width in a sandboxed frame (or its own tab): its scripts and charts run, but never with access to the app
 - reports are part of Settings → Backups and restore with their files
+
+### `8` Spend insights
+
+**Insights** in the sidebar shows where the money goes, for expenses in the default currency (other currencies are listed as not counted) and Auckland calendar months, over a month range you pick.
+
+- spend, receipts, average and median basket, and a spend-per-month chart
+- spend by sub-category and by store; a "not itemised" bar holds each receipt's total minus its line items, so the bars add up to the spend
+- price changes on repeat buys: products bought on at least two different days, first vs last price per kg/L/each, with the median change and the biggest moves up and down
+- a dashboard card shows this month's spend and receipts against last month and links to Insights
 
 ## 🛳 Deploying or Self-hosting
 

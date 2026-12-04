@@ -30,6 +30,25 @@ cover them.
 
 Logs: `journalctl --user -u taxhacker-backup`. Run now: `systemctl --user start taxhacker-backup`.
 
+## Backup status
+
+`backup.sh` ends every run, failed or not, through its `EXIT` trap, which writes
+`~/taxhacker/data/backup-status/box.json` (temp file, then `mv`):
+
+```json
+{"day": "2026-12-05", "finishedAt": "2026-12-05T03:04:12+13:00", "ok": true, "warnings": [], "lastOkDay": "2026-12-05"}
+```
+
+`ok` comes from the exit code; a failed run keeps `lastOkDay` from the previous file. The sidebar footer reads it
+as "Backup <age>": age since the last good backup, amber after 30 h, red after 54 h or when the last run failed.
+
+The laptop copy (`deploy/laptop/README.md`) writes `laptop.json` next to it after each pull (`day` = newest day
+held on the laptop, `ok`, `pulledAt`, `host`), shown as "laptop <age>": amber after 3 days, red after 8 days or
+when the last pull failed.
+
+`backup-status/` sits next to `uploads/`, not inside it, so the app export never includes it; `backup.sh` leaves
+it out of the `data/` snapshot and `restore.sh` neither saves nor overwrites it.
+
 ## Restore
 
 ```bash

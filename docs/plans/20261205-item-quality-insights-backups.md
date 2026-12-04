@@ -394,10 +394,10 @@
 - [x] verify every new pure module has a `*.test.ts` beside it (all 11 new pure modules under `lib/**`/`ai/**` have one; `lib/reextract-items.ts` is the DB/AI glue, not pure)
 
 ### Task 16: [Final] Update documentation
-- [ ] README.md: sub-category list, items check and re-extract, merge suggestions, insights, laptop backup pull
-- [ ] CLAUDE.md: sub-categories come from `SUB_CATEGORIES` only; item writes go through `enrichItems` (restores via the rebuild); items-only writes keep the rest of `extra`
-- [ ] `deploy/box/README.md`: status file and the laptop copy
-- [ ] move this plan to `docs/plans/completed/`
+- [x] README.md: sub-category list, items check and re-extract, merge suggestions, insights, laptop backup pull
+- [x] CLAUDE.md: sub-categories come from `SUB_CATEGORIES` only; item writes go through `enrichItems` (restores via the rebuild); items-only writes keep the rest of `extra`
+- [x] `deploy/box/README.md`: status file and the laptop copy
+- [x] move this plan to `docs/plans/completed/` (done by the orchestrator after the review round)
 
 ## Post-Completion
 *Items requiring manual intervention or external systems - no checkboxes, informational only*
