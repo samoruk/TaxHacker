@@ -23,6 +23,7 @@ model User {
   currencies          Currency[]
   transactions        Transaction[]
   reports             Report[]
+  aiUsage             AiUsage[]
   createdAt           DateTime      @default(now()) @map("created_at")
   updatedAt           DateTime      @updatedAt @map("updated_at")
   membershipPlan      String?       @map("membership_plan")
@@ -245,4 +246,23 @@ model Report {
   @@unique([userId, contentHash])
   @@index([userId, createdAt])
   @@map("reports")
+}
+
+model AiUsage {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @map("user_id") @db.Uuid
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt        DateTime @default(now()) @map("created_at")
+  kind             String
+  provider         String
+  model            String
+  ok               Boolean
+  inputTokens      Int      @default(0) @map("input_tokens")
+  outputTokens     Int      @default(0) @map("output_tokens")
+  cacheReadTokens  Int      @default(0) @map("cache_read_tokens")
+  cacheWriteTokens Int      @default(0) @map("cache_write_tokens")
+  costMicroUsd     Int?     @map("cost_micro_usd")
+
+  @@index([userId, createdAt])
+  @@map("ai_usage")
 }

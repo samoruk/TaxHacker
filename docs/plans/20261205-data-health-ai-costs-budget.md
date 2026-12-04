@@ -101,11 +101,11 @@
 - Create: `prisma/migrations/<timestamp>_ai_usage/migration.sql`
 - Create: `models/ai-usage.ts`
 
-- [ ] add `AiUsage` per Technical Details with the relation on `User`
-- [ ] write the migration (create table, index, FK cascade) and check it without a database: `git show HEAD:prisma/schema.prisma > <scratch>/old.prisma`, then `npx prisma migrate diff --from-schema-datamodel <scratch>/old.prisma --to-schema-datamodel prisma/schema.prisma --script` must match the hand-written SQL; `npx prisma validate`
-- [ ] `models/ai-usage.ts`: `createAiUsage(row)`, `getAiUsage(userId, from?)` (newest first)
-- [ ] write tests for any pure helper added here (row validation/clamping of negative or NaN token counts)
-- [ ] run `npx prisma generate`, `npm test`, `npx tsc --noEmit` - must pass before task 2
+- [x] add `AiUsage` per Technical Details with the relation on `User`
+- [x] write the migration (create table, index, FK cascade) and check it without a database: `git show HEAD:prisma/schema.prisma > <scratch>/old.prisma`, then `npx prisma migrate diff --from-schema-datamodel <scratch>/old.prisma --to-schema-datamodel prisma/schema.prisma --script` must match the hand-written SQL; `npx prisma validate`
+- [x] `models/ai-usage.ts`: `createAiUsage(row)`, `getAiUsage(userId, from?)` (newest first)
+- [x] write tests for any pure helper added here (row validation/clamping of negative or NaN token counts)
+- [x] run `npx prisma generate`, `npm test`, `npx tsc --noEmit` - must pass before task 2
 
 ### Task 2: Usage breakdown from both providers
 
