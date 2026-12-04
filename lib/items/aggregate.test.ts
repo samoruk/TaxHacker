@@ -377,6 +377,29 @@ describe("planRename", () => {
     expect(planRename(rows, "garlic", "x".repeat(129))).toMatchObject({ ok: false })
     expect(planRename(rows, "leeks", "Leek")).toEqual({ ok: false, error: "Product not found" })
   })
+
+  it("with requireExisting merges into an existing product", () => {
+    const plan = planRename(rows, "nz garlic loose", "garlic", { requireExisting: true })
+    expect(plan).toEqual({ ok: true, ids: ["b1"], productName: "garlic", productKey: "garlic", merged: true })
+  })
+
+  it("with requireExisting refuses a target that no longer exists instead of renaming", () => {
+    expect(planRename(rows, "nz garlic loose", "garlic bulbs", { requireExisting: true })).toEqual({
+      ok: false,
+      error: "Product no longer exists",
+    })
+    expect(planRename(rows, "garlic", "GARLIC", { requireExisting: true })).toEqual({
+      ok: false,
+      error: "Product no longer exists",
+    })
+  })
+
+  it("with requireExisting still reports a source that is gone", () => {
+    expect(planRename(rows, "leeks", "garlic", { requireExisting: true })).toEqual({
+      ok: false,
+      error: "Product not found",
+    })
+  })
 })
 
 describe("formatting", () => {

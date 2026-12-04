@@ -1,8 +1,10 @@
 import { ItemsTable } from "@/components/items/items-table"
+import { MergeSuggestions } from "@/components/items/merge-suggestions"
 import { RepeatBuys } from "@/components/items/repeat-buys"
 import { getCurrentUser } from "@/lib/auth"
 import { aggregateProducts, sortProductsBySpend } from "@/lib/items/aggregate"
 import { planRepeatBuys } from "@/lib/items/repeat"
+import { describeSuggestions, MERGE_DISMISSED_SETTING, parseDismissed, suggestMerges } from "@/lib/items/similar"
 import { getSettings } from "@/models/settings"
 import { getProductItemRows } from "@/models/transaction-items"
 import { Metadata } from "next"
@@ -18,6 +20,8 @@ export default async function ItemsPage(): Promise<React.ReactElement> {
   const settings = await getSettings(user.id)
   const products = sortProductsBySpend(aggregateProducts(rows), settings.default_currency ?? "")
   const repeatPlan = planRepeatBuys(rows, products, new Date())
+  const dismissed = parseDismissed(settings[MERGE_DISMISSED_SETTING])
+  const mergeSuggestions = describeSuggestions(products, suggestMerges(products, dismissed))
 
   return (
     <>
@@ -30,6 +34,7 @@ export default async function ItemsPage(): Promise<React.ReactElement> {
 
       <main>
         <RepeatBuys plan={repeatPlan} />
+        <MergeSuggestions suggestions={mergeSuggestions} />
         {products.length > 0 ? (
           <ItemsTable products={products} />
         ) : (

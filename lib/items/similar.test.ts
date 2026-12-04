@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { ProductSummary } from "./aggregate"
-import { nameTokens, pairId, parseDismissed, suggestMerges } from "./similar"
+import { addDismissed, describeSuggestions, nameTokens, pairId, parseDismissed, suggestMerges } from "./similar"
 
 function product(name: string, overrides: Partial<ProductSummary> = {}): ProductSummary {
   return {
@@ -155,5 +155,62 @@ describe("parseDismissed", () => {
     )
     expect(pairs).toHaveLength(2)
     expect(pairId("a|b", "c")).not.toBe(pairId("a", "b|c"))
+  })
+})
+
+describe("addDismissed", () => {
+  it("appends a sorted tuple that parseDismissed reads back", () => {
+    const value = addDismissed(null, "milk", "anchor milk")
+    expect(JSON.parse(value)).toEqual([["anchor milk", "milk"]])
+    expect(parseDismissed(value)).toEqual([["anchor milk", "milk"]])
+  })
+
+  it("keeps tuples unique whichever order the pair comes in", () => {
+    const once = addDismissed(JSON.stringify([["a|b", "c"]]), "c", "a|b")
+    expect(JSON.parse(once)).toEqual([["a|b", "c"]])
+    const twice = addDismissed(once, "d", "a|b")
+    expect(JSON.parse(twice)).toEqual([
+      ["a|b", "c"],
+      ["a|b", "d"],
+    ])
+  })
+
+  it("drops garbage already stored and ignores an empty or self pair", () => {
+    const stored = JSON.stringify([["b", "a"], "junk", ["x"], ["a", "b"]])
+    expect(JSON.parse(addDismissed(stored, "a", "a"))).toEqual([["a", "b"]])
+    expect(JSON.parse(addDismissed("not json", "", "b"))).toEqual([])
+  })
+
+  it("makes suggestMerges skip the pair", () => {
+    const products = [product("Anchor Blue Milk"), product("Anchor Blue Top Milk")]
+    const dismissed = parseDismissed(addDismissed(null, "anchor blue top milk", "anchor blue milk"))
+    expect(suggestMerges(products, dismissed)).toEqual([])
+  })
+})
+
+describe("describeSuggestions", () => {
+  it("adds names, packs, stores and times bought, and skips unknown keys", () => {
+    const store = (merchant: string) => ({ merchant }) as ProductSummary["stores"][number]
+    const products = [
+      product("Anchor Blue Milk", {
+        pack: { packSize: 2000, packUnit: "ml" },
+        stores: [store("New World"), store("New World"), store("")],
+        timesBought: 4,
+      }),
+      product("Anchor Blue Top Milk", { pack: { packSize: null, packUnit: "ml" } }),
+    ]
+    const views = describeSuggestions(products, [
+      { a: "anchor blue milk", b: "anchor blue top milk", score: 0.75, reason: "similar" },
+      { a: "anchor blue milk", b: "gone", score: 0.8, reason: "similar" },
+    ])
+    expect(views).toEqual([
+      {
+        id: pairId("anchor blue milk", "anchor blue top milk"),
+        a: { key: "anchor blue milk", name: "Anchor Blue Milk", pack: "2 L", stores: ["New World"], timesBought: 4 },
+        b: { key: "anchor blue top milk", name: "Anchor Blue Top Milk", pack: null, stores: [], timesBought: 1 },
+        score: 0.75,
+        reason: "similar",
+      },
+    ])
   })
 })

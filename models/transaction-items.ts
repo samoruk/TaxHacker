@@ -108,7 +108,8 @@ export type RenameProductResult = { productKey: string; renamed: number; merged:
 export const renameProduct = async (
   userId: string,
   fromKey: string,
-  newName: string
+  newName: string,
+  { requireExisting = false }: { requireExisting?: boolean } = {}
 ): Promise<{ success: true; data: RenameProductResult } | { success: false; error: string }> => {
   return await prisma.$transaction(
     async (tx) => {
@@ -128,7 +129,8 @@ export const renameProduct = async (
       const plan = planRename(
         rows.map(({ transaction, ...row }) => ({ ...row, issuedAt: transaction.issuedAt })),
         fromKey,
-        newName
+        newName,
+        { requireExisting }
       )
       if (!plan.ok) return { success: false, error: plan.error }
 

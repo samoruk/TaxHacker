@@ -1,0 +1,107 @@
+"use client"
+
+import { dismissMergeAction, mergeProductsAction } from "@/app/(app)/items/actions"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { productPath } from "@/lib/items/aggregate"
+import { MergeSide, MergeSuggestionView } from "@/lib/items/similar"
+import Link from "next/link"
+import { useState, useTransition } from "react"
+import { toast } from "sonner"
+
+function reasonLabel({ reason, score }: Pick<MergeSuggestionView, "reason" | "score">): string {
+  return reason === "contains"
+    ? "one name contains the other"
+    : `similar names (${Math.round(score * 100)}% shared words)`
+}
+
+function Side({ label, side }: { label: string; side: MergeSide }): React.ReactElement {
+  const details = [
+    side.pack,
+    side.stores.length ? side.stores.join(", ") : "unknown store",
+    `bought ${side.timesBought}×`,
+  ].filter(Boolean)
+  return (
+    <div className="flex min-w-0 items-baseline gap-2">
+      <Badge variant="outline" className="shrink-0">
+        {label}
+      </Badge>
+      <div className="min-w-0">
+        <Link href={productPath(side.key)} className="font-medium hover:underline break-words">
+          {side.name}
+        </Link>
+        <p className="text-sm text-muted-foreground">{details.join(" · ")}</p>
+      </div>
+    </div>
+  )
+}
+
+export function MergeSuggestions({ suggestions }: { suggestions: MergeSuggestionView[] }): React.ReactElement | null {
+  const [pending, startTransition] = useTransition()
+  const [busy, setBusy] = useState<string | null>(null)
+
+  if (!suggestions.length) return null
+
+  const merge = (suggestion: MergeSuggestionView, from: MergeSide, into: MergeSide) => {
+    setBusy(suggestion.id)
+    startTransition(async () => {
+      const result = await mergeProductsAction(from.key, into.key)
+      if (result.success && result.data) {
+        toast.success(`Merged ${result.data.renamed} items into ${into.name}`)
+      } else {
+        toast.error(result.error ?? "Failed to merge products")
+      }
+      setBusy(null)
+    })
+  }
+
+  const dismiss = (suggestion: MergeSuggestionView) => {
+    setBusy(suggestion.id)
+    startTransition(async () => {
+      const result = await dismissMergeAction(suggestion.a.key, suggestion.b.key)
+      if (!result.success) toast.error(result.error ?? "Failed to dismiss the suggestion")
+      setBusy(null)
+    })
+  }
+
+  return (
+    <details className="mb-8 rounded-md border p-4">
+      <summary className="cursor-pointer text-xl font-semibold tracking-tight">
+        Possible duplicates ({suggestions.length})
+      </summary>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Merging moves every purchase to the kept name. New receipts can bring the other name back.
+      </p>
+      <ul className="mt-2 divide-y">
+        {suggestions.map((suggestion) => {
+          const disabled = pending && busy === suggestion.id
+          return (
+            <li key={suggestion.id} className="flex flex-col gap-2 py-3">
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Side label="A" side={suggestion.a} />
+                <Side label="B" side={suggestion.b} />
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="mr-auto text-sm text-muted-foreground">{reasonLabel(suggestion)}</span>
+                <Button size="sm" disabled={disabled} onClick={() => merge(suggestion, suggestion.b, suggestion.a)}>
+                  Merge into A
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={disabled}
+                  onClick={() => merge(suggestion, suggestion.a, suggestion.b)}
+                >
+                  Merge into B
+                </Button>
+                <Button size="sm" variant="ghost" disabled={disabled} onClick={() => dismiss(suggestion)}>
+                  Not the same
+                </Button>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </details>
+  )
+}

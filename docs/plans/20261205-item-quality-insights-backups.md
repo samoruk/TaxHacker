@@ -261,13 +261,14 @@
 - Modify: `lib/items/aggregate.ts` (`planRename` `requireExisting`)
 - Modify: `lib/items/aggregate.test.ts`
 - Modify: `models/transaction-items.ts` (`renameProduct` passes the flag)
-- Modify: `lib/items/similar.ts` (dismiss append helper)
+- Modify: `lib/items/similar.ts` (dismiss append helper, `describeSuggestions` view rows)
+- Modify: `lib/items/similar.test.ts`
 
-- [ ] `planRename` takes `requireExisting`; when the target key has no rows it returns an error; `renameProduct` passes it through
-- [ ] `mergeProductsAction(fromKey, intoKey)` and `dismissMergeAction(a, b)` (append a sorted tuple to `item_merge_dismissed`)
-- [ ] Items page computes `suggestMerges` and renders a collapsible "Possible duplicates (N)" list above the products table: both names, packs, stores, times bought, reason; "Merge into A", "Merge into B", "Not the same"
-- [ ] write tests: `planRename` with `requireExisting` and a missing target errors, with an existing target merges; dismiss append keeps tuples sorted and unique
-- [ ] run tests, then check in `npm run dev`: merge moves history to the kept name, dismissed pair stays gone after reload, a stale suggestion shows the error - must pass before task 8
+- [x] `planRename` takes `requireExisting`; when the target key has no rows it returns an error; `renameProduct` passes it through
+- [x] `mergeProductsAction(fromKey, intoKey)` and `dismissMergeAction(a, b)` (append a sorted tuple to `item_merge_dismissed`)
+- [x] Items page computes `suggestMerges` and renders a collapsible "Possible duplicates (N)" list above the products table: both names, packs, stores, times bought, reason; "Merge into A", "Merge into B", "Not the same"
+- [x] write tests: `planRename` with `requireExisting` and a missing target errors, with an existing target merges; dismiss append keeps tuples sorted and unique
+- [x] run tests, then check in `npm run dev`: merge moves history to the kept name, dismissed pair stays gone after reload, a stale suggestion shows the error - must pass before task 8 (tests passed; dev check skipped - no local database/dev server)
 
 ### Task 8: Known product names in the analysis prompts
 

@@ -1,11 +1,17 @@
 import { ProductPack, ProductSummary } from "@/lib/items/aggregate"
-import { productKey } from "@/lib/items/parse"
+import { formatPack, productKey } from "@/lib/items/parse"
 
 export type MergeReason = "similar" | "contains"
 
 export type MergeSuggestion = { a: string; b: string; score: number; reason: MergeReason }
 
 export type DismissedPair = [string, string]
+
+export type MergeSide = { key: string; name: string; pack: string | null; stores: string[]; timesBought: number }
+
+export type MergeSuggestionView = { id: string; a: MergeSide; b: MergeSide; score: number; reason: MergeReason }
+
+export const MERGE_DISMISSED_SETTING = "item_merge_dismissed"
 
 const MIN_JACCARD = 0.6
 const MAX_PAIRS_PER_KEY = 5
@@ -148,4 +154,31 @@ export function parseDismissed(value: string | null | undefined): DismissedPair[
     pairs.push(x < y ? [x, y] : [y, x])
   }
   return pairs
+}
+
+export function addDismissed(value: string | null | undefined, a: string, b: string): string {
+  const pairs = parseDismissed(value)
+  if (a && b && a !== b && !pairs.some(([x, y]) => pairId(x, y) === pairId(a, b))) {
+    pairs.push(a < b ? [a, b] : [b, a])
+  }
+  return JSON.stringify(pairs)
+}
+
+function mergeSide(product: ProductSummary): MergeSide {
+  return {
+    key: product.key,
+    name: product.name,
+    pack: product.pack ? formatPack(product.pack.packSize, product.pack.packUnit) : null,
+    stores: [...new Set(product.stores.map((store) => store.merchant).filter(Boolean))],
+    timesBought: product.timesBought,
+  }
+}
+
+export function describeSuggestions(products: ProductSummary[], suggestions: MergeSuggestion[]): MergeSuggestionView[] {
+  const byKey = new Map(products.map((product) => [product.key, product]))
+  return suggestions.flatMap(({ a, b, score, reason }) => {
+    const keep = byKey.get(a)
+    const other = byKey.get(b)
+    return keep && other ? [{ id: pairId(a, b), a: mergeSide(keep), b: mergeSide(other), score, reason }] : []
+  })
 }

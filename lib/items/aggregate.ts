@@ -322,7 +322,12 @@ export type RenamePlan =
   | { ok: true; ids: string[]; productName: string; productKey: string; merged: boolean }
   | { ok: false; error: string }
 
-export function planRename(rows: RenameRow[], fromKey: string, newName: string): RenamePlan {
+export function planRename(
+  rows: RenameRow[],
+  fromKey: string,
+  newName: string,
+  { requireExisting = false }: { requireExisting?: boolean } = {}
+): RenamePlan {
   const cleaned = newName.replace(/\s+/g, " ").trim()
   if (!cleaned) return { ok: false, error: "Enter a product name" }
   if (cleaned.length > PRODUCT_NAME_MAX) {
@@ -335,6 +340,8 @@ export function planRename(rows: RenameRow[], fromKey: string, newName: string):
   const targetKey = productKey(cleaned)
   // renaming onto another product's name merges into it and takes its spelling, so the two groups become one
   const target = targetKey === fromKey ? [] : byDate(rows.filter((row) => itemProductKey(row) === targetKey))
+  // a merge from a stale suggestion must fail rather than silently rename onto a name that is gone
+  if (requireExisting && !target.length) return { ok: false, error: "Product no longer exists" }
   const productName = target.length ? itemDisplayName(target[target.length - 1]) : cleaned
   return { ok: true, ids, productName, productKey: targetKey, merged: target.length > 0 }
 }
