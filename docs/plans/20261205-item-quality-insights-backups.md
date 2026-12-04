@@ -330,13 +330,14 @@
 - Modify: `app/(app)/dashboard/page.tsx`
 - Modify: `components/sidebar/sidebar.tsx`
 - Modify: `components/sidebar/mobile-menu.tsx`
+- ➕ Create: `app/(app)/insights/layout.tsx`, `components/insights/range-picker.tsx`, `lib/insights/format.ts` + `format.test.ts`; Modify: `models/stats.ts` (`getSpendTransactions`), `lib/insights/spend.ts` (export `aucklandMonth`)
 
-- [ ] load the `dataviz` skill, then build an inline-SVG month column chart and CSS bar lists (no new dependency), theme colours only
-- [ ] `/insights` page: month range picker, monthly spend, sub-category (with "not itemised") and store bars, basket stats, price changes; empty state when no data in range
-- [ ] sidebar and mobile menu entry "Insights" after Items
-- [ ] dashboard `MonthSpendWidget`: this month's spend and receipts vs last month, link to `/insights`
-- [ ] write tests for any pure formatting helper added here (e.g. axis ticks)
-- [ ] run tests, `npm run lint`, then check `/insights` and the dashboard in `npm run dev` at desktop and phone width - must pass before task 12
+- [x] load the `dataviz` skill, then build an inline-SVG month column chart and CSS bar lists (no new dependency), theme colours only
+- [x] `/insights` page: month range picker, monthly spend, sub-category (with "not itemised") and store bars, basket stats, price changes; empty state when no data in range
+- [x] sidebar and mobile menu entry "Insights" after Items
+- [x] dashboard `MonthSpendWidget`: this month's spend and receipts vs last month, link to `/insights`
+- [x] write tests for any pure formatting helper added here (e.g. axis ticks)
+- [x] run tests, `npm run lint`, then check `/insights` and the dashboard in `npm run dev` at desktop and phone width - must pass before task 12 (tests and lint passed; dev check skipped - no local database/dev server)
 
 ### Task 12: Box backup status file
 

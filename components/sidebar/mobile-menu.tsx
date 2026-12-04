@@ -4,7 +4,7 @@ import { TakePhotoButton } from "@/components/files/take-photo-button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { useSidebar } from "@/components/ui/sidebar"
 import config from "@/lib/config"
-import { ScrollText, ShoppingBasket } from "lucide-react"
+import { ChartColumn, ScrollText, ShoppingBasket } from "lucide-react"
 import Link from "next/link"
 
 export default function MobileMenu({ unsortedFilesCount }: { unsortedFilesCount: number }) {
@@ -22,6 +22,9 @@ export default function MobileMenu({ unsortedFilesCount }: { unsortedFilesCount:
       <div className="flex items-center gap-1">
         <Link href="/items" aria-label="Items" className="flex h-9 w-9 items-center justify-center rounded-md">
           <ShoppingBasket className="h-5 w-5" />
+        </Link>
+        <Link href="/insights" aria-label="Insights" className="flex h-9 w-9 items-center justify-center rounded-md">
+          <ChartColumn className="h-5 w-5" />
         </Link>
         <Link href="/reports" aria-label="Reports" className="flex h-9 w-9 items-center justify-center rounded-md">
           <ScrollText className="h-5 w-5" />

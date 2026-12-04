@@ -1,4 +1,5 @@
 import DashboardDropZoneWidget from "@/components/dashboard/drop-zone-widget"
+import { MonthSpendWidget } from "@/components/dashboard/month-spend-widget"
 import { StatsWidget } from "@/components/dashboard/stats-widget"
 import DashboardUnsortedWidget from "@/components/dashboard/unsorted-widget"
 import { WelcomeWidget } from "@/components/dashboard/welcome-widget"
@@ -27,6 +28,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <DashboardDropZoneWidget />
 
         <DashboardUnsortedWidget files={unsortedFiles} />
+
+        <MonthSpendWidget userId={user.id} currency={settings.default_currency ?? ""} />
       </div>
 
       {settings.is_welcome_message_hidden !== "true" && <WelcomeWidget />}

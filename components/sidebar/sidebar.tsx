@@ -20,6 +20,7 @@ import { UserProfile } from "@/lib/auth"
 import { buildLabel } from "@/lib/build/commit"
 import config from "@/lib/config"
 import {
+  ChartColumn,
   ClockArrowUp,
   FileText,
   Import,
@@ -123,6 +124,15 @@ export function AppSidebar({
                     <Link href="/items">
                       <ShoppingBasket />
                       <span>Items</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItemWithHighlight>
+
+                <SidebarMenuItemWithHighlight href="/insights">
+                  <SidebarMenuButton asChild>
+                    <Link href="/insights">
+                      <ChartColumn />
+                      <span>Insights</span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItemWithHighlight>

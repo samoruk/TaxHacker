@@ -63,7 +63,7 @@ function isValidDate(date: Date | null): date is Date {
   return date instanceof Date && !Number.isNaN(date.getTime())
 }
 
-function aucklandMonth(instant: Date): string {
+export function aucklandMonth(instant: Date): string {
   return aucklandDay(instant).slice(0, 7)
 }
 

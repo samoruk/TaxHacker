@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db"
+import { SpendTransaction } from "@/lib/insights/spend"
 import { calcTotalPerCurrency } from "@/lib/stats"
 import { Prisma } from "@prisma/client"
 import { cache } from "react"
@@ -78,4 +79,11 @@ export const getProjectStats = cache(async (userId: string, projectId: string, f
     profitPerCurrency,
     invoicesProcessed,
   }
+})
+
+export const getSpendTransactions = cache(async (userId: string): Promise<SpendTransaction[]> => {
+  return await prisma.transaction.findMany({
+    where: { userId, type: "expense" },
+    select: { id: true, type: true, total: true, currencyCode: true, issuedAt: true, merchant: true },
+  })
 })
