@@ -260,6 +260,17 @@
 - [x] run the full test suite - must pass before task 6
 
 ### Task 6: Verify acceptance criteria
+- [ ] ➕ (Codex review of bc2b4b1/676b9e5, MINOR) parity test finds the `SUB_CATEGORIES` / `SYNONYMS` block
+      boundaries outside comments and strings and tolerates whitespace; the Node check skips only when `node`
+      is absent or cannot strip types, and fails on any other nonzero exit; tests
+- [ ] ➕ (MINOR) freshness reuse requires a `schema_version` in the `snapshot` row equal to the current one and
+      all five views present; else stale; tests
+- [ ] ➕ (MINOR) `--max-age-minutes` capped (e.g. ≤ 525600) or compared numerically without building a
+      `timedelta` from user input; test `1e300`
+- [ ] ➕ (MINOR) the summary is computed from the temp database before `os.replace`, so a post-publish read
+      cannot report a failed run; expected errors (`SnapshotError`, `OSError`, `sqlite3.Error`,
+      `KeyboardInterrupt`) stay one line, unexpected ones keep their traceback; tests; commit these four as
+      `fix: ...` before the live checks
 - [ ] verify every Acceptance Criteria item below
 - [ ] run full test suite: `python -m unittest discover -s tools/analysis -p "test_*.py"` and `npm test`
 - [ ] live: `run_sql` with `show transaction_read_only` returns `on`
