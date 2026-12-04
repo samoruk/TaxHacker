@@ -260,23 +260,28 @@
 - [x] run the full test suite - must pass before task 6
 
 ### Task 6: Verify acceptance criteria
-- [ ] ➕ (Codex review of bc2b4b1/676b9e5, MINOR) parity test finds the `SUB_CATEGORIES` / `SYNONYMS` block
+- [x] ➕ (Codex review of bc2b4b1/676b9e5, MINOR) parity test finds the `SUB_CATEGORIES` / `SYNONYMS` block
       boundaries outside comments and strings and tolerates whitespace; the Node check skips only when `node`
       is absent or cannot strip types, and fails on any other nonzero exit; tests
-- [ ] ➕ (MINOR) freshness reuse requires a `schema_version` in the `snapshot` row equal to the current one and
+- [x] ➕ (MINOR) freshness reuse requires a `schema_version` in the `snapshot` row equal to the current one and
       all five views present; else stale; tests
-- [ ] ➕ (MINOR) `--max-age-minutes` capped (e.g. ≤ 525600) or compared numerically without building a
+- [x] ➕ (MINOR) `--max-age-minutes` capped (e.g. ≤ 525600) or compared numerically without building a
       `timedelta` from user input; test `1e300`
-- [ ] ➕ (MINOR) the summary is computed from the temp database before `os.replace`, so a post-publish read
+- [x] ➕ (MINOR) the summary is computed from the temp database before `os.replace`, so a post-publish read
       cannot report a failed run; expected errors (`SnapshotError`, `OSError`, `sqlite3.Error`,
       `KeyboardInterrupt`) stay one line, unexpected ones keep their traceback; tests; commit these four as
-      `fix: ...` before the live checks
-- [ ] verify every Acceptance Criteria item below
-- [ ] run full test suite: `python -m unittest discover -s tools/analysis -p "test_*.py"` and `npm test`
-- [ ] live: `run_sql` with `show transaction_read_only` returns `on`
-- [ ] live: `run_sql` converts `2026-04-04 13:30` and `2026-09-26 13:59` UTC (around the DST changes) and a
-      UTC instant just after Auckland midnight to the expected Auckland days
-- [ ] live: `spend_monthly` and `spend_by_subcategory` for one month match the Insights page
+      `fix: ...` before the live checks (6731f47; `build` now returns the summary of the temp file)
+- [x] verify every Acceptance Criteria item below (all met live; the box holds no non-ASCII merchant or product
+      names, so that criterion rests on the box/SQLite text MD5 match plus the fixture round-trip test)
+- [x] run full test suite: `python -m unittest discover -s tools/analysis -p "test_*.py"` and `npm test` (155
+      Python tests incl. the live Node parity check; Vitest 754 tests in 55 files, run through the parent
+      checkout's `node_modules`)
+- [x] live: `run_sql` with `show transaction_read_only` returns `on` (0.5 s)
+- [x] live: `run_sql` converts `2026-04-04 13:30` and `2026-09-26 13:59` UTC (around the DST changes) and a
+      UTC instant just after Auckland midnight to the expected Auckland days (NZDT end 13:30 → 04-05 02:30,
+      NZDT start 13:59 → 09-27 01:59, 14:00 → 03:00; 11:00:01 UTC in NZDT and 12:00:01 UTC in NZST → next day)
+- [x] live: `spend_monthly` and `spend_by_subcategory` for one month match the Insights page (2025-04, 2025-03 and
+      2026-12: spend, receipts and every sub-category bar equal to the cent)
 
 ### Task 7: [Final] Update documentation
 - [ ] README.md: short "Analysis snapshot" section (command, output path, what leaves the box)
