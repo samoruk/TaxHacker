@@ -288,12 +288,13 @@
 - [x] run tests and `npm run lint` - must pass before task 13
 
 ### Task 13: Verify acceptance criteria
-- [ ] AI usage: every call site records a row (code path + tests); cost uses the price list and overrides; Settings → LLM and `/insights` read the table
-- [ ] prompt caching request shape verified by tests; compare models writes nothing but usage
-- [ ] budget: dashboard and `/insights` behave with and without a budget
-- [ ] health: run the check builders against read-only aggregates from the box (SELECT only) and compare counts with the 2026-12-05 numbers (14 mismatched, 3 orphan files, merchant variants)
-- [ ] run full suite: `npm test`, `npm run typecheck:test`, `npx tsc --noEmit`, `npm run lint`
-- [ ] every new pure module under `lib/**` and `ai/**` has a `*.test.ts` beside it
+- [x] AI usage: every call site records a row (code path + tests); cost uses the price list and overrides; Settings → LLM and `/insights` read the table
+- ➕ call-site tests for Analyze (`lib/analyze-file.test.ts`) and re-extract (`lib/reextract-items.test.ts`); Ask AI lives in an `app/` action outside the Vitest include, checked by reading the code
+- [x] prompt caching request shape verified by tests; compare models writes nothing but usage
+- [x] budget: dashboard and `/insights` behave with and without a budget (code paths + `lib/budget` tests; live check after deploy)
+- [x] health: run the check builders against read-only aggregates from the box (SELECT only) and compare counts with the 2026-12-05 numbers (14 mismatched, 3 orphan files, merchant variants)
+- [x] run full suite: `npm test`, `npm run typecheck:test`, `npx tsc --noEmit`, `npm run lint`
+- [x] every new pure module under `lib/**` and `ai/**` has a `*.test.ts` beside it
 
 ### Task 14: [Final] Update documentation
 - [ ] README.md: data health page, AI usage and cost, prompt caching, compare models, budget
