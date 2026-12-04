@@ -68,7 +68,13 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
 
         {total > TRANSACTIONS_PER_PAGE && <Pagination totalItems={total} itemsPerPage={TRANSACTIONS_PER_PAGE} />}
 
-        {transactions.length === 0 && (
+        {transactions.length === 0 && filters.itemsCheck === "mismatch" && (
+          <div className="flex flex-col items-center justify-center gap-2 h-full min-h-[400px]">
+            <p className="text-muted-foreground">No receipts here have items that don&apos;t add up to the total.</p>
+          </div>
+        )}
+
+        {transactions.length === 0 && filters.itemsCheck !== "mismatch" && (
           <div className="flex flex-col items-center justify-center gap-2 h-full min-h-[400px]">
             <p className="text-muted-foreground">
               You don&apos;t seem to have any transactions yet. Let&apos;s start and create the first one!

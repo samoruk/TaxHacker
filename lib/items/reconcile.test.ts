@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { majorToCents, reconcileItems } from "./reconcile"
+import { majorToCents, mismatchedTransactionIds, reconcileItems } from "./reconcile"
 
 describe("reconcileItems", () => {
   it("is ok when the items add up exactly", () => {
@@ -62,5 +62,52 @@ describe("majorToCents", () => {
     expect(majorToCents(Number.NaN)).toBeNull()
     expect(majorToCents(Infinity)).toBeNull()
     expect(majorToCents({})).toBeNull()
+  })
+})
+
+describe("mismatchedTransactionIds", () => {
+  const sum = (transactionId: string, count: number, total: number, nullTotals = 0) => ({
+    transactionId,
+    count,
+    sum: total,
+    nullTotals,
+  })
+
+  it("skips transactions without a sums entry", () => {
+    expect(mismatchedTransactionIds([{ id: "a", total: 1000 }], [])).toEqual([])
+  })
+
+  it("skips a sums entry with zero items", () => {
+    expect(mismatchedTransactionIds([{ id: "a", total: 1000 }], [sum("a", 0, 0)])).toEqual([])
+  })
+
+  it("skips transactions with a null item total or a null receipt total", () => {
+    const transactions = [
+      { id: "a", total: 5000 },
+      { id: "b", total: null },
+    ]
+    expect(mismatchedTransactionIds(transactions, [sum("a", 3, 1000, 1), sum("b", 2, 1000)])).toEqual([])
+  })
+
+  it("lists only mismatches over a dollar from a mixed set, in transaction order", () => {
+    const transactions = [
+      { id: "ok", total: 1000 },
+      { id: "short", total: 5000 },
+      { id: "small", total: 1000 },
+      { id: "over", total: 1000 },
+      { id: "none", total: 1000 },
+      { id: "unknown", total: 1000 },
+      { id: "discounted", total: 900 },
+    ]
+    const sums = [
+      sum("over", 2, 1200),
+      sum("ok", 2, 1001),
+      sum("short", 2, 3000),
+      sum("small", 1, 1050),
+      sum("unknown", 2, 200, 1),
+      sum("discounted", 3, 1100),
+      sum("orphan", 1, 99999),
+    ]
+    expect(mismatchedTransactionIds(transactions, sums)).toEqual(["short", "over", "discounted"])
   })
 })

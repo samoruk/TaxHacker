@@ -200,10 +200,10 @@
 - Modify: `components/transactions/filters.tsx`
 - Modify: `app/(app)/transactions/page.tsx`
 
-- [ ] `mismatchedTransactionIds(transactions, sums)` in `lib/items/reconcile.ts`; `getItemSums(userId)` in the model
-- [ ] `itemsCheck` in `TransactionFilters`, `getTransactions` (`id: { in: ids }`), `filterKeys`/`filtersToSearchParams`/`isFiltered`, and an "Items don't add up" option in the filters UI
-- [ ] write tests for `mismatchedTransactionIds`: missing sums, zero items, null item totals, mixed
-- [ ] run tests, then check in `npm run dev`: the filter survives reload via the URL and lists the expected receipts - must pass before task 5
+- [x] `mismatchedTransactionIds(transactions, sums)` in `lib/items/reconcile.ts`; `getItemSums(userId)` in the model
+- [x] `itemsCheck` in `TransactionFilters`, `getTransactions` (`id: { in: ids }`), `filterKeys`/`filtersToSearchParams`/`isFiltered`, and an "Items don't add up" option in the filters UI
+- [x] write tests for `mismatchedTransactionIds`: missing sums, zero items, null item totals, mixed
+- [x] run tests, then check in `npm run dev`: the filter survives reload via the URL and lists the expected receipts - must pass before task 5 (tests passed; dev check skipped - no local database/dev server)
 
 ### Task 5: Re-extract a saved receipt's items
 

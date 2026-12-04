@@ -15,6 +15,7 @@ import {
   planSubCategoryRemap,
   SubCategoryRemap,
 } from "@/lib/items/rebuild"
+import { ItemSum } from "@/lib/items/reconcile"
 import { chunk } from "@/lib/utils"
 import { Prisma, TransactionItem, User } from "@prisma/client"
 import { readFile } from "fs/promises"
@@ -54,6 +55,22 @@ export const getItemsForTransactions = async (userId: string, transactionIds: st
     )
   }
   return items
+}
+
+export const getItemSums = async (userId: string): Promise<ItemSum[]> => {
+  const groups = await prisma.transactionItem.groupBy({
+    by: ["transactionId"],
+    where: { transaction: { userId } },
+    _sum: { total: true },
+    _count: { _all: true, total: true },
+  })
+  return groups.map((group) => ({
+    transactionId: group.transactionId,
+    count: group._count._all,
+    sum: group._sum.total ?? 0,
+    // _count.total counts non-null totals only
+    nullTotals: group._count._all - group._count.total,
+  }))
 }
 
 export const getProductItemRows = async (userId: string): Promise<ProductItemRow[]> => {

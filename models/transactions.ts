@@ -9,10 +9,12 @@ import {
 import { appendFileIds, removeFileId } from "@/lib/files/claim"
 import { filesFreedByDelete, listedFileIds } from "@/lib/files/hash-holder"
 import { EnrichedItem, enrichItems } from "@/lib/items/enrich"
+import { mismatchedTransactionIds } from "@/lib/items/reconcile"
 import { BulkPatch, planBulkUpdate } from "@/lib/transactions/bulk-patch"
 import { Field, Prisma, Transaction } from "@prisma/client"
 import { cache } from "react"
 import { getFields } from "./fields"
+import { getItemSums } from "./transaction-items"
 
 export type TransactionData = {
   [key: string]: unknown
@@ -25,6 +27,7 @@ export type TransactionFilters = {
   ordering?: string
   categoryCode?: string
   projectCode?: string
+  itemsCheck?: "mismatch"
   page?: number
 }
 
@@ -69,6 +72,14 @@ export const getTransactions = cache(
 
       if (filters.projectCode) {
         where.projectCode = filters.projectCode
+      }
+
+      if (filters.itemsCheck === "mismatch") {
+        const [rows, sums] = await Promise.all([
+          prisma.transaction.findMany({ where: { userId }, select: { id: true, total: true } }),
+          getItemSums(userId),
+        ])
+        where.id = { in: mismatchedTransactionIds(rows, sums) }
       }
 
       if (filters.ordering) {

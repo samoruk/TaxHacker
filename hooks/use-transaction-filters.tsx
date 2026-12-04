@@ -3,7 +3,7 @@ import { format } from "date-fns"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useState } from "react"
 
-const filterKeys = ["search", "dateFrom", "dateTo", "ordering", "categoryCode", "projectCode"]
+const filterKeys = ["search", "dateFrom", "dateTo", "ordering", "categoryCode", "projectCode", "itemsCheck"]
 
 export function useTransactionFilters(defaultFilters?: TransactionFilters) {
   const router = useRouter()
@@ -26,10 +26,13 @@ export function useTransactionFilters(defaultFilters?: TransactionFilters) {
 }
 
 export function searchParamsToFilters(searchParams: URLSearchParams) {
-  return filterKeys.reduce((acc, filter) => {
-    acc[filter] = searchParams.get(filter) || ""
-    return acc
-  }, {} as Record<string, string>) as TransactionFilters
+  return filterKeys.reduce(
+    (acc, filter) => {
+      acc[filter] = searchParams.get(filter) || ""
+      return acc
+    },
+    {} as Record<string, string>
+  ) as TransactionFilters
 }
 
 export function filtersToSearchParams(
@@ -80,6 +83,12 @@ export function filtersToSearchParams(
     searchParams.set("projectCode", filters.projectCode)
   } else {
     searchParams.delete("projectCode")
+  }
+
+  if (filters.itemsCheck === "mismatch") {
+    searchParams.set("itemsCheck", filters.itemsCheck)
+  } else {
+    searchParams.delete("itemsCheck")
   }
 
   return searchParams

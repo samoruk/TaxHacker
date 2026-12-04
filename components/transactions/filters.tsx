@@ -83,6 +83,19 @@ export function TransactionSearchAndFilters({
           </Select>
         )}
 
+        <Select
+          value={filters.itemsCheck ?? ""}
+          onValueChange={(value) => handleFilterChange("itemsCheck", value === "mismatch" ? value : undefined)}
+        >
+          <SelectTrigger className="w-[180px]">
+            <SelectValue placeholder="All items" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="-">All items</SelectItem>
+            <SelectItem value="mismatch">Items don&apos;t add up</SelectItem>
+          </SelectContent>
+        </Select>
+
         <DateRangePicker
           defaultDate={{
             from: filters.dateFrom ? new Date(filters.dateFrom) : undefined,
