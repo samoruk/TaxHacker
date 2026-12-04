@@ -6,6 +6,7 @@ vi.mock("./analyze", () => ({ analyzeText }))
 import { buildGroupingPrompt, groupProducts, productGroupsSchema } from "./group-products"
 
 const llmConfig = { provider: "anthropic" as const, apiKey: "test-key", model: "test-model" }
+const usage = { inputTokens: 300, outputTokens: 21, cacheReadTokens: 0, cacheWriteTokens: 0 }
 
 describe("buildGroupingPrompt", () => {
   it("lists every name on its own line after the instructions", () => {
@@ -35,6 +36,7 @@ describe("groupProducts", () => {
       data: {
         output: { groups: [{ canonical: "A", members: ["A", "B", 3] }, "junk"] },
         tokensUsed: 321,
+        usage,
         model: "test-model",
       },
     })
@@ -42,7 +44,20 @@ describe("groupProducts", () => {
     expect(analyzeText).toHaveBeenCalledWith(buildGroupingPrompt(["A", "B"]), productGroupsSchema, llmConfig)
     expect(result).toEqual({
       success: true,
-      data: { groups: [{ canonical: "A", members: ["A", "B"] }], tokensUsed: 321 },
+      data: { groups: [{ canonical: "A", members: ["A", "B"] }], tokensUsed: 321, usage, model: "test-model" },
+    })
+  })
+
+  it("a failure that reached the model carries its usage and model", async () => {
+    analyzeText.mockResolvedValue({
+      success: false,
+      error: "The model response was truncated",
+      data: { output: {}, tokensUsed: 321, usage, model: "answering-model" },
+    })
+    expect(await groupProducts(["A", "B"], llmConfig)).toEqual({
+      success: false,
+      error: "The model response was truncated",
+      data: { groups: [], tokensUsed: 321, usage, model: "answering-model" },
     })
   })
 

@@ -3,6 +3,7 @@ import OpenAI from "openai"
 import { analyzeWithAnthropic } from "./anthropic"
 import { AnalyzeAttachment } from "./attachments"
 import type { LLMConfig } from "./llm-config"
+import { AiUsageBreakdown, callFailureMessage, failedWithUsage, openaiUsage, totalTokens } from "./usage"
 
 export type UncertainField = {
   field: string
@@ -13,7 +14,9 @@ export type AnalysisOutput = Record<string, unknown> & { _uncertain_fields?: Unc
 
 export type AnalysisResult = {
   output: AnalysisOutput
+  // input + cache read + cache write + output, debited from the token balance
   tokensUsed: number
+  usage: AiUsageBreakdown
   // the model that actually answered, which can differ from the requested one after a fallback
   model: string
 }
@@ -91,11 +94,28 @@ async function runStructuredCall(
     console.log("ChatGPT response:", response.output_text)
     console.log("ChatGPT tokens used:", response.usage)
 
-    const result = JSON.parse(response.output_text)
-    return {
-      success: true,
-      data: { output: result, tokensUsed: response.usage?.total_tokens || 0, model: response.model },
+    const usage = openaiUsage(response.usage)
+    const model = response.model
+    const textOnly = attachments.length === 0
+    const refused =
+      response.incomplete_details?.reason === "content_filter" ||
+      response.output.some(
+        (item) => item.type === "message" && item.content.some((content) => content.type === "refusal")
+      )
+    if (refused) return failedWithUsage(callFailureMessage("refusal", textOnly), usage, model)
+    if (response.incomplete_details?.reason === "max_output_tokens") {
+      return failedWithUsage(callFailureMessage("truncated", textOnly), usage, model)
     }
+    if (!response.output_text) return failedWithUsage(callFailureMessage("no-text", textOnly), usage, model)
+
+    let output: AnalysisOutput
+    try {
+      output = JSON.parse(response.output_text)
+    } catch (error) {
+      console.error("OpenAI returned malformed JSON:", error)
+      return failedWithUsage(callFailureMessage("bad-json", textOnly), usage, model)
+    }
+    return { success: true, data: { output, tokensUsed: totalTokens(usage), usage, model } }
   } catch (error) {
     console.error("AI Analysis error:", error)
     return {

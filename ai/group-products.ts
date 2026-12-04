@@ -2,8 +2,9 @@ import { ActionState } from "@/lib/actions"
 import { parseProductGroups, ProductGroup } from "@/lib/items/ai-groups"
 import { analyzeText } from "./analyze"
 import type { LLMConfig } from "./llm-config"
+import type { AiUsageBreakdown } from "./usage"
 
-export type ProductGroupsResult = { groups: ProductGroup[]; tokensUsed: number }
+export type ProductGroupsResult = { groups: ProductGroup[]; tokensUsed: number; usage: AiUsageBreakdown; model: string }
 
 export const productGroupsSchema = {
   type: "object",
@@ -46,9 +47,14 @@ export function buildGroupingPrompt(names: string[]): string {
 
 export async function groupProducts(names: string[], llmConfig: LLMConfig): Promise<ActionState<ProductGroupsResult>> {
   const result = await analyzeText(buildGroupingPrompt(names), productGroupsSchema, llmConfig)
-  if (!result.success || !result.data) return { success: false, error: result.error ?? "AI grouping failed" }
-  return {
-    success: true,
-    data: { groups: parseProductGroups(result.data.output), tokensUsed: result.data.tokensUsed },
+  if (!result.data) return { success: false, error: result.error ?? "AI grouping failed" }
+  const { tokensUsed, usage, model } = result.data
+  if (!result.success) {
+    return {
+      success: false,
+      error: result.error ?? "AI grouping failed",
+      data: { groups: [], tokensUsed, usage, model },
+    }
   }
+  return { success: true, data: { groups: parseProductGroups(result.data.output), tokensUsed, usage, model } }
 }

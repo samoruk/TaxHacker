@@ -1,8 +1,9 @@
 import { ActionState } from "@/lib/actions"
 import Anthropic from "@anthropic-ai/sdk"
 import type { BetaBase64ImageSource } from "@anthropic-ai/sdk/resources/beta/messages/messages"
-import type { AnalysisResult } from "./analyze"
+import type { AnalysisOutput, AnalysisResult } from "./analyze"
 import { AnalyzeAttachment } from "./attachments"
+import { anthropicUsage, CallFailure, callFailureMessage, failedWithUsage, totalTokens } from "./usage"
 
 const SUPPORTED_IMAGE_TYPES: BetaBase64ImageSource["media_type"][] = [
   "image/jpeg",
@@ -64,30 +65,23 @@ export async function analyzeWithAnthropic(
     console.log("Anthropic stop reason:", response.stop_reason, "model:", response.model)
     console.log("Anthropic tokens used:", response.usage)
 
+    const usage = anthropicUsage(response.usage)
     const textOnly = attachments.length === 0
-    if (response.stop_reason === "refusal") {
-      return {
-        success: false,
-        error: textOnly ? "The model declined to answer" : "The model declined to analyze this document",
-      }
-    }
-    if (response.stop_reason === "max_tokens") {
-      return {
-        success: false,
-        error: textOnly
-          ? "The model response was truncated"
-          : "The model response was truncated, try a document with fewer pages",
-      }
-    }
+    const fail = (failure: CallFailure) => failedWithUsage(callFailureMessage(failure, textOnly), usage, response.model)
+    if (response.stop_reason === "refusal") return fail("refusal")
+    if (response.stop_reason === "max_tokens") return fail("truncated")
 
     const textBlock = response.content.find((block) => block.type === "text")
-    if (!textBlock || textBlock.type !== "text") {
-      return { success: false, error: "The model returned no text output" }
-    }
+    if (!textBlock || textBlock.type !== "text") return fail("no-text")
 
-    const output = JSON.parse(textBlock.text) as Record<string, unknown>
-    const tokensUsed = response.usage.input_tokens + response.usage.output_tokens
-    return { success: true, data: { output, tokensUsed, model: response.model } }
+    let output: AnalysisOutput
+    try {
+      output = JSON.parse(textBlock.text) as AnalysisOutput
+    } catch (error) {
+      console.error("Anthropic returned malformed JSON:", error)
+      return fail("bad-json")
+    }
+    return { success: true, data: { output, tokensUsed: totalTokens(usage), usage, model: response.model } }
   } catch (error) {
     console.error("Anthropic analysis error:", error)
     if (error instanceof Anthropic.AuthenticationError) {

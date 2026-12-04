@@ -116,14 +116,15 @@
 - Modify: `ai/anthropic.ts`
 - Modify: `ai/group-products.ts`
 - Modify: `ai/group-products.test.ts`
+- ➕ Create: `ai/anthropic.test.ts`, `ai/analyze.test.ts` (mocked SDK clients for the failure-with-usage paths)
 
-- [ ] `AiUsageBreakdown` type, `anthropicUsage`, `openaiUsage`, `emptyUsage`, `totalTokens(usage)` (input + cache read + cache write + output)
-- [ ] `AnalysisResult` gains `usage`; `tokensUsed = totalTokens(usage)`; both providers fill it
-- [ ] refusal, `max_tokens`, no text output and JSON parse errors (Anthropic and OpenAI) return `{ success: false, error, data: { output: {}, tokensUsed, usage, model } }`
-- [ ] `ProductGroupsResult` carries `usage` and `model` on success and failure; update the `group-products` test fixtures
-- [ ] write tests: full Anthropic usage, missing cache fields, OpenAI with and without `input_tokens_details`, null/undefined usage, `totalTokens` includes cache tokens
-- [ ] write tests: refusal and max_tokens results carry usage (mocked client), group failure carries usage
-- [ ] run tests - must pass before task 3
+- [x] `AiUsageBreakdown` type, `anthropicUsage`, `openaiUsage`, `emptyUsage`, `totalTokens(usage)` (input + cache read + cache write + output)
+- [x] `AnalysisResult` gains `usage`; `tokensUsed = totalTokens(usage)`; both providers fill it
+- [x] refusal, `max_tokens`, no text output and JSON parse errors (Anthropic and OpenAI) return `{ success: false, error, data: { output: {}, tokensUsed, usage, model } }`
+- [x] `ProductGroupsResult` carries `usage` and `model` on success and failure; update the `group-products` test fixtures
+- [x] write tests: full Anthropic usage, missing cache fields, OpenAI with and without `input_tokens_details`, null/undefined usage, `totalTokens` includes cache tokens
+- [x] write tests: refusal and max_tokens results carry usage (mocked client), group failure carries usage
+- [x] run tests - must pass before task 3
 
 ### Task 3: Prices and cost
 
