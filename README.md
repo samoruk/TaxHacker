@@ -283,6 +283,23 @@ npm run build
 npm run start
 ```
 
+### Analysis snapshot
+
+A laptop-side tool copies the self-hosted box's transactions and line items into a local SQLite file with ready-made spend and price views, for the `spend-analysis` Claude Code skill. It needs Python 3 (stdlib only) and SSH key access to the box; nothing is installed or changed on the box, and the Postgres session is read-only.
+
+```bash
+# Take a snapshot (reuses one younger than 60 minutes from the same host)
+python tools/analysis/snapshot.py --max-age-minutes 60
+
+# Run one read-only select over it
+python tools/analysis/query.py "select month, sum(amount) from spend_monthly group by month"
+
+# Run its tests
+python -m unittest discover -s tools/analysis -p "test_*.py"
+```
+
+The file goes to `D:\backups\taxhacker\analysis\taxhacker.sqlite` (`--out` / `--db` to change, `--host` for another box). Only the allow-listed columns in [`tools/analysis/export.sql`](./tools/analysis/export.sql) of the one self-hosted user leave the box: transaction dates, merchants, names, types, totals, currencies, category and project codes, line items, and category and project names. API keys, settings, sessions, files and their paths, AI analysis, OCR text, notes and `extra` never do.
+
 ## 🤝 Contributing
 
 Contributions to TaxHacker are welcome and appreciated! Here's how you can help:

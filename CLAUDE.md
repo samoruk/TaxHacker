@@ -24,6 +24,7 @@
 - Handle errors with try/catch blocks; propagate error objects
 - For async operations, return {success, data, error} pattern
 - Tested logic lives in pure modules under `lib/**` and `ai/**` (no DB), with `*.test.ts` beside them
+- `tools/analysis/export.sql` is the allow-list of what leaves the box (column names follow Prisma `@map`), `tools/analysis/subcategories.py` mirrors `lib/items/sub-categories.ts`, and `tools/analysis/query.py` is the read-only entry point to the snapshot
 
 ## React & Next.js
 - Use Next.js App Router and Server Components where appropriate

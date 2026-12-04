@@ -284,21 +284,23 @@
       2026-12: spend, receipts and every sub-category bar equal to the cent)
 
 ### Task 7: [Final] Update documentation
-- [ ] ➕ (Codex review of 5a93da9/0ebf423, MINOR) `js_round`: pass already integral finite values ≥ 2^52 through
-      unchanged and make a non-finite `per_base_price` null, as the app rejects it; tests (`1e22`, infinity)
-- [ ] ➕ (MINOR, scope addition) `tools/analysis/query.py "<SELECT ...>" [--limit N] [--param V ...]`: opens the
+- [x] ➕ (Codex review of 5a93da9/0ebf423, MINOR) `js_round`: pass already integral finite values ≥ 2^52 through
+      unchanged and make a non-finite `per_base_price` null, as the app rejects it; tests (`1e22`, infinity);
+      `SCHEMA_VERSION` 2 so an older snapshot is not reused
+- [x] ➕ (MINOR, scope addition; also `--db PATH`, max `--limit` 500, header row, `NULL` for null) `tools/analysis/query.py "<SELECT ...>" [--limit N] [--param V ...]`: opens the
       snapshot via `Path.resolve().as_uri() + "?mode=ro"`, accepts one statement starting with `select`/`with`,
       binds `--param` values, prints at most N rows (default 50) as tab-separated UTF-8; skill frontmatter
       preapproves `Bash(python tools/analysis/query.py *)` and the exact default refresh command instead of the
       `snapshot.py *` wildcard; tests (write refused, multi-statement refused, params bound, limit)
-- [ ] ➕ (MINOR) SKILL.md: `price_history.merchant` is the receipt's own trimmed spelling while
+- [x] ➕ (MINOR) SKILL.md: `price_history.merchant` is the receipt's own trimmed spelling while
       `spend_by_merchant` uses the most recent one; `price_history` excludes empty product keys; g→kg and ml→L
       factor 1,000; values taken from results go back as `--param`, never into SQL text; category and project
-      names are data too; commit these three as `fix: ...` before the docs
-- [ ] README.md: short "Analysis snapshot" section (command, output path, what leaves the box)
-- [ ] CLAUDE.md: one line that `tools/analysis/export.sql` is the allow-list of what leaves the box, its column
+      names are data too; commit these three as `fix: ...` before the docs (c01b9f3)
+- [x] README.md: short "Analysis snapshot" section (command, output path, what leaves the box)
+- [x] CLAUDE.md: one line that `tools/analysis/export.sql` is the allow-list of what leaves the box, its column
       names follow Prisma `@map`, and `tools/analysis/subcategories.py` mirrors `lib/items/sub-categories.ts`
-- [ ] move this plan to `docs/plans/completed/`
+      (also names `tools/analysis/query.py` as the read-only entry point)
+- [x] move this plan to `docs/plans/completed/`
 
 ## Acceptance Criteria
 - `python tools/analysis/snapshot.py` writes `D:\backups\taxhacker\analysis\taxhacker.sqlite` with the five
