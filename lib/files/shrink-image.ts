@@ -20,11 +20,29 @@ export function isShrinkable(metadata: Pick<Metadata, "format" | "pages" | "comp
   return metadata.format === "heif" && metadata.compression === "av1"
 }
 
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+
+// sharp reports an APNG as a single-page png and would keep only its first frame
+export function isAnimatedPng(buffer: Buffer): boolean {
+  if (buffer.length < PNG_SIGNATURE.length || !buffer.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) {
+    return false
+  }
+  let offset = PNG_SIGNATURE.length
+  while (offset + 8 <= buffer.length) {
+    const type = buffer.toString("latin1", offset + 4, offset + 8)
+    if (type === "acTL") return true
+    if (type === "IDAT") return false
+    offset += 12 + buffer.readUInt32BE(offset)
+  }
+  return false
+}
+
 export async function shrinkImage(upload: ImageUpload): Promise<ShrinkResult> {
   const original = { ...upload, shrunk: false }
   try {
     const metadata = await sharp(upload.buffer).metadata()
     if (!isShrinkable(metadata)) return original
+    if (metadata.format === "png" && isAnimatedPng(upload.buffer)) return original
     const buffer = await sharp(upload.buffer)
       .rotate()
       .resize(PHOTO_MAX_EDGE, PHOTO_MAX_EDGE, { fit: "inside", withoutEnlargement: true })

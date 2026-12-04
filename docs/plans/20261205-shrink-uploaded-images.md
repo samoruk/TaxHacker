@@ -108,6 +108,8 @@
 - [x] run `npm test`, `npm run typecheck:test` and `npm run lint` - must pass before task 4
 
 ### Task 4: Verify acceptance criteria
+- [x] ➕ (Codex review of e564fe1, MAJOR; commit this on its own, first) APNG: sharp 0.35 reports an animated PNG as `format: "png"` with no `pages`, so the pipeline keeps only frame 1. In `lib/files/shrink-image.ts`, walk the PNG chunks before the first `IDAT` and keep the original when an `acTL` chunk is present (https://www.w3.org/TR/png-3/#acTL); add a real 2-frame APNG test built in memory (prove the input has `acTL` first)
+- [ ] ➕ (Codex review of e564fe1, MINOR) in `lib/files/shrink-image.test.ts`, the empty-MIME case must decode the returned bytes and assert WebP format, not only the returned name/type; add a real generated AVIF case alongside the synthetic-metadata one
 - [ ] a JPEG over 2400 px uploaded through the upload button is stored as `.webp`, long edge 2400, File row type `image/webp`, `metadata.sourceHash` set
 - [ ] a PDF upload is stored byte-identical with no `sourceHash`
 - [ ] uploading the same original photo twice is reported as a duplicate

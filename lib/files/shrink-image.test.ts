@@ -1,6 +1,7 @@
 import sharp from "sharp"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { isShrinkable, shrinkImage, webpName } from "./shrink-image"
+import { crc32 } from "zlib"
+import { isAnimatedPng, isShrinkable, shrinkImage, webpName } from "./shrink-image"
 
 function solid(width: number, height: number) {
   return sharp({ create: { width, height, channels: 3, background: { r: 200, g: 120, b: 40 } } })
@@ -18,6 +19,60 @@ async function frames(count: number): Promise<Buffer[]> {
         .toBuffer()
     )
   )
+}
+
+type PngChunk = { type: string; data: Buffer }
+
+function pngChunks(png: Buffer): PngChunk[] {
+  const chunks: PngChunk[] = []
+  for (let offset = 8; offset < png.length; ) {
+    const length = png.readUInt32BE(offset)
+    chunks.push({
+      type: png.toString("latin1", offset + 4, offset + 8),
+      data: png.subarray(offset + 8, offset + 8 + length),
+    })
+    offset += 12 + length
+  }
+  return chunks
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const length = Buffer.alloc(4)
+  length.writeUInt32BE(data.length)
+  const body = Buffer.concat([Buffer.from(type, "latin1"), data])
+  const crc = Buffer.alloc(4)
+  crc.writeUInt32BE(crc32(body))
+  return Buffer.concat([length, body, crc])
+}
+
+function uint32s(...values: number[]): Buffer {
+  const out = Buffer.alloc(values.length * 4)
+  values.forEach((value, i) => out.writeUInt32BE(value, i * 4))
+  return out
+}
+
+function frameControl(sequence: number, width: number, height: number): Buffer {
+  const delay = Buffer.from([0, 1, 0, 10, 0, 0])
+  return pngChunk("fcTL", Buffer.concat([uint32s(sequence, width, height, 0, 0), delay]))
+}
+
+// sharp cannot write APNG, so two of its PNGs are stitched into one
+async function animatedPng(): Promise<Buffer> {
+  const [first, second] = (await frames(2)).map(pngChunks)
+  const header = first.find((chunk) => chunk.type === "IHDR")!
+  const width = header.data.readUInt32BE(0)
+  const height = header.data.readUInt32BE(4)
+  const idat = (chunks: PngChunk[]) => chunks.filter((chunk) => chunk.type === "IDAT").map((chunk) => chunk.data)
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk("IHDR", header.data),
+    pngChunk("acTL", uint32s(2, 0)),
+    frameControl(0, width, height),
+    ...idat(first).map((data) => pngChunk("IDAT", data)),
+    frameControl(1, width, height),
+    ...idat(second).map((data, i) => pngChunk("fdAT", Buffer.concat([uint32s(2 + i), data]))),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ])
 }
 
 function expectUnchanged(
@@ -65,6 +120,20 @@ describe("isShrinkable", () => {
     expect(isShrinkable({ format: "pdf" })).toBe(false)
     expect(isShrinkable({ format: "webp", pages: 2 })).toBe(false)
     expect(isShrinkable({ format: "jp2" })).toBe(false)
+  })
+})
+
+describe("isAnimatedPng", () => {
+  it("finds acTL before the first IDAT", async () => {
+    expect(isAnimatedPng(await animatedPng())).toBe(true)
+  })
+
+  it("is false for a still PNG, other formats and truncated bytes", async () => {
+    const still = await solid(16, 16).png().toBuffer()
+    expect(isAnimatedPng(still)).toBe(false)
+    expect(isAnimatedPng(await solid(16, 16).jpeg().toBuffer())).toBe(false)
+    expect(isAnimatedPng(still.subarray(0, 20))).toBe(false)
+    expect(isAnimatedPng(Buffer.alloc(0))).toBe(false)
   })
 })
 
@@ -143,6 +212,16 @@ describe("shrinkImage", () => {
     expect((await sharp(buffer).metadata()).pages).toBe(2)
     const result = await shrinkImage({ buffer, filename: "anim.webp", mimetype: "image/webp" })
     expectUnchanged(result, buffer, "anim.webp", "image/webp")
+  })
+
+  it("keeps a 2-frame animated PNG", async () => {
+    const buffer = await animatedPng()
+    expect(pngChunks(buffer).map((chunk) => chunk.type)).toContain("acTL")
+    const input = await sharp(buffer).metadata()
+    expect(input.format).toBe("png")
+    expect(input.pages ?? 1).toBe(1)
+    const result = await shrinkImage({ buffer, filename: "anim.png", mimetype: "image/png" })
+    expectUnchanged(result, buffer, "anim.png", "image/png")
   })
 
   it("keeps a 2-page TIFF", async () => {
