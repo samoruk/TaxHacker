@@ -101,6 +101,7 @@ function row(name: string, date: string, overrides: Partial<ProductItemRow> = {}
     total: 500,
     packSize: null,
     packUnit: null,
+    subCategory: null,
     merchant: "New World",
     issuedAt: day(date),
     currencyCode: "NZD",

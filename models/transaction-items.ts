@@ -89,6 +89,7 @@ export const getProductItemRows = async (userId: string): Promise<ProductItemRow
       total: true,
       packSize: true,
       packUnit: true,
+      subCategory: true,
       transaction: { select: { merchant: true, issuedAt: true, currencyCode: true } },
     },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],

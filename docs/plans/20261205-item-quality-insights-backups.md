@@ -246,11 +246,11 @@
 - Modify: `lib/items/repeat.test.ts` (its `row()` builder returns a full `ProductItemRow`)
 - Modify: `models/transaction-items.ts`
 
-- [ ] `ProductItemRow` gains `subCategory`; `getProductItemRows` selects it; `aggregateProducts` records each product's dominant sub-category and pack
-- [ ] `suggestMerges(products, dismissed)` and `parseDismissed(value)` in `lib/items/similar.ts` per Technical Details
-- [ ] write tests: token Jaccard match, containment match, different pack sizes not paired, different sub-categories not paired, unknown pack paired, dismissed pair skipped, max 5 pairs per key, direction keeps the more-bought name
-- [ ] write tests: `parseDismissed` with garbage, duplicates, unsorted tuples and keys containing `|`
-- [ ] run tests and `npm run typecheck:test` - must pass before task 7
+- [x] `ProductItemRow` gains `subCategory`; `getProductItemRows` selects it; `aggregateProducts` records each product's dominant sub-category and pack
+- [x] `suggestMerges(products, dismissed)` and `parseDismissed(value)` in `lib/items/similar.ts` per Technical Details
+- [x] write tests: token Jaccard match, containment match, different pack sizes not paired, different sub-categories not paired, unknown pack paired, dismissed pair skipped, max 5 pairs per key, direction keeps the more-bought name
+- [x] write tests: `parseDismissed` with garbage, duplicates, unsorted tuples and keys containing `|`
+- [x] run tests and `npm run typecheck:test` - must pass before task 7
 
 ### Task 7: "Possible duplicates" on the Items page with a safe merge
 

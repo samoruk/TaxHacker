@@ -31,6 +31,7 @@ function row(overrides: Partial<ProductItemRow>): ProductItemRow {
     total: 100,
     packSize: null,
     packUnit: null,
+    subCategory: null,
     merchant: "New World",
     issuedAt: new Date("2026-01-01T00:00:00Z"),
     currencyCode: "NZD",
@@ -56,6 +57,41 @@ const raspberries = (merchant: string, total: number, date: string, extra: Parti
 describe("aggregateProducts", () => {
   it("returns nothing for no rows", () => {
     expect(aggregateProducts([])).toEqual([])
+  })
+
+  it("records the dominant sub-category and pack, ties going to the most recent", () => {
+    const [product] = aggregateProducts([
+      raspberries("New World", 699, "2026-01-02", { subCategory: "fresh produce" }),
+      raspberries("New World", 699, "2026-01-03", { subCategory: "Vegetables", packSize: 250 }),
+      raspberries("New World", 699, "2026-01-04", { subCategory: "frozen", packSize: 250 }),
+      raspberries("New World", 699, "2026-01-05", { subCategory: null, packSize: 250 }),
+    ])
+    expect(product.subCategory).toBe("fresh produce")
+    expect(product.pack).toEqual({ packSize: 250, packUnit: "g" })
+
+    const [tied] = aggregateProducts([
+      raspberries("New World", 699, "2026-01-02", { subCategory: "frozen", packSize: 250 }),
+      raspberries("New World", 699, "2026-01-03", { subCategory: "deli", packSize: 125 }),
+    ])
+    expect(tied.subCategory).toBe("deli")
+    expect(tied.pack).toEqual({ packSize: 125, packUnit: "g" })
+  })
+
+  it("leaves sub-category and pack null when no row has them, and keeps an unknown size", () => {
+    const [plain] = aggregateProducts([row({ name: "BREAD" })])
+    expect(plain.subCategory).toBeNull()
+    expect(plain.pack).toBeNull()
+    const [sizeless] = aggregateProducts([row({ name: "EGGS", packUnit: "each", packSize: null })])
+    expect(sizeless.pack).toEqual({ packSize: null, packUnit: "each" })
+  })
+
+  it("does not take the sub-category of a discount line", () => {
+    const [product] = aggregateProducts([
+      row({ name: "CHEESE", subCategory: "dairy & eggs" }),
+      row({ name: "CHEESE", subCategory: "discount", total: -100 }),
+      row({ name: "CHEESE", subCategory: "discount", total: -100 }),
+    ])
+    expect(product.subCategory).toBe("dairy & eggs")
   })
 
   it("compares two stores and picks the cheapest by last price per kg", () => {

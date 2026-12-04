@@ -8,6 +8,7 @@ import {
   PricePerBaseUnit,
   productKey,
 } from "@/lib/items/parse"
+import { normalizeSubCategory, SubCategory } from "@/lib/items/sub-categories"
 
 export type ProductItemRow = {
   id: string
@@ -20,6 +21,7 @@ export type ProductItemRow = {
   total: number | null
   packSize: number | null
   packUnit: string | null
+  subCategory: string | null
   merchant: string | null
   issuedAt: Date | null
   currencyCode: string | null
@@ -41,9 +43,13 @@ export type StoreSummary = {
   lastPack: string | null
 }
 
+export type ProductPack = { packSize: number | null; packUnit: string }
+
 export type ProductSummary = {
   key: string
   name: string
+  subCategory: SubCategory | null
+  pack: ProductPack | null
   timesBought: number
   distinctDays: number
   lastBought: Date | null
@@ -167,6 +173,26 @@ function groupBy<T>(rows: T[], keyOf: (row: T) => string): Map<string, T[]> {
   return groups
 }
 
+// most frequent value, ties going to the most recent row (rows are oldest first)
+function dominant<T>(values: (T | null)[], keyOf: (value: T) => string): T | null {
+  const counts = new Map<string, { value: T; count: number; last: number }>()
+  values.forEach((value, index) => {
+    if (value === null) return
+    const key = keyOf(value)
+    const entry = counts.get(key)
+    counts.set(key, { value, count: (entry?.count ?? 0) + 1, last: index })
+  })
+  const [best] = [...counts.values()].sort((a, b) => b.count - a.count || b.last - a.last)
+  return best?.value ?? null
+}
+
+function rowPack(row: ProductItemRow): ProductPack | null {
+  if (!row.packUnit) return null
+  const size =
+    typeof row.packSize === "number" && Number.isFinite(row.packSize) && row.packSize > 0 ? row.packSize : null
+  return { packSize: size, packUnit: row.packUnit }
+}
+
 // comparisons stay within one currency and one pack dimension, the one the product is mostly priced in;
 // "cheapest" needs a second comparable store, a sole store only has the best price
 function priceLeaders(stores: StoreSummary[]): Pick<ProductSummary, "bestPrice" | "cheapest"> {
@@ -185,7 +211,11 @@ function priceLeaders(stores: StoreSummary[]): Pick<ProductSummary, "bestPrice" 
   return { bestPrice, cheapest: comparable.length >= 2 ? bestPrice : null }
 }
 
-function summarizeProduct(key: string, rows: ProductItemRow[], storeOf: (row: ProductItemRow) => string): ProductSummary {
+function summarizeProduct(
+  key: string,
+  rows: ProductItemRow[],
+  storeOf: (row: ProductItemRow) => string
+): ProductSummary {
   const last = rows[rows.length - 1]
   const days = new Set(rows.flatMap((row) => (isValidDate(row.issuedAt) ? [aucklandDay(row.issuedAt)] : [])))
 
@@ -206,6 +236,11 @@ function summarizeProduct(key: string, rows: ProductItemRow[], storeOf: (row: Pr
   return {
     key,
     name: itemDisplayName(last),
+    subCategory: dominant(
+      rows.map((row) => normalizeSubCategory(row.subCategory)),
+      (value) => value
+    ),
+    pack: dominant(rows.map(rowPack), (pack) => `${pack.packUnit}|${pack.packSize ?? ""}`),
     timesBought: rows.length,
     distinctDays: days.size,
     lastBought: last.issuedAt,
