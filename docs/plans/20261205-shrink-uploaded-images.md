@@ -92,10 +92,10 @@
 - Create: `lib/files/source-hash.test.ts`
 - Modify: `models/transaction-items.ts`
 
-- [ ] add `sourceHashOf(metadata)` returning `metadata.sourceHash` when it is a 64-character lowercase hex string, otherwise `null`
-- [ ] in `hashUnhashedFiles`, also select `metadata`; keep the guarded path resolution and file read for every row, then record `sourceHashOf(metadata) ?? sha256Hex(bytes)`; an unreadable file stays unhashed as today
-- [ ] write tests for `sourceHashOf`: valid hash, missing key, wrong length, upper-case or non-hex string, non-object metadata (`null`, array, string)
-- [ ] run `npm test` and `npm run typecheck:test` - must pass before task 3
+- [x] add `sourceHashOf(metadata)` returning `metadata.sourceHash` when it is a 64-character lowercase hex string, otherwise `null`
+- [x] in `hashUnhashedFiles`, also select `metadata`; keep the guarded path resolution and file read for every row, then record `sourceHashOf(metadata) ?? sha256Hex(bytes)`; an unreadable file stays unhashed as today
+- [x] write tests for `sourceHashOf`: valid hash, missing key, wrong length, upper-case or non-hex string, non-object metadata (`null`, array, string)
+- [x] run `npm test` and `npm run typecheck:test` - must pass before task 3
 
 ### Task 3: Store the shrunk image in storeUploadedFiles
 

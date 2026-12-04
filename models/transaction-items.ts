@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db"
 import { fullPathForFile } from "@/lib/files"
 import { sha256Hex } from "@/lib/files/hash"
 import { orphanFileIds } from "@/lib/files/hash-holder"
+import { sourceHashOf } from "@/lib/files/source-hash"
 import { planRename, ProductItemRow } from "@/lib/items/aggregate"
 import {
   itemDataLockKey,
@@ -169,7 +170,7 @@ export const deleteTransactionItems = async (transactionId: string): Promise<num
 async function hashUnhashedFiles(user: User): Promise<{ computed: Map<string, string>; unreadable: number }> {
   const files = await prisma.file.findMany({
     where: { userId: user.id, contentHash: null },
-    select: { id: true, path: true },
+    select: { id: true, path: true, metadata: true },
   })
   const computed = new Map<string, string>()
   let unreadable = 0
@@ -177,7 +178,9 @@ async function hashUnhashedFiles(user: User): Promise<{ computed: Map<string, st
     try {
       const fullPath = await fullPathForFile(user, file)
       if (!fullPath) throw new Error("path is outside the attachments area")
-      computed.set(file.id, sha256Hex(await readFile(fullPath)))
+      const bytes = await readFile(fullPath)
+      // a converted upload keeps its original digest, so a re-uploaded original is still a duplicate after restore
+      computed.set(file.id, sourceHashOf(file.metadata) ?? sha256Hex(bytes))
     } catch (error) {
       console.error(`Rebuild could not read file ${file.id}:`, error)
       unreadable++
