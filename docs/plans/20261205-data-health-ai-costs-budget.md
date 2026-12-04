@@ -246,12 +246,12 @@
 - Modify: `components/insights/bar-list.tsx`
 - Modify: `app/(app)/insights/page.tsx`
 
-- [ ] `monthPace`, `budgetByMonth`, and a sub-category version of the pace for the current month (months via `aucklandMonth`)
-- [ ] the dashboard widget loads `getProductItemRows` only when a sub-category budget exists
-- [ ] dashboard card: spent / budget bar with a pace marker, "$X left", projected month end, status colour; per-sub-category rows only for sub-categories with a budget; nothing new when no budget is set
-- [ ] `/insights`: dashed budget line on the month chart, over-budget months marked; sub-category bars show the monthly budget marker when the range is a single month
-- [ ] write tests: pace on day 1, mid-month, last day, Auckland day boundary, over budget, projection with zero spend, months marked over budget
-- [ ] run tests and `npm run lint` - must pass before task 11
+- [x] `monthPace`, `budgetByMonth`, and a sub-category version of the pace for the current month (months via `aucklandMonth`)
+- [x] the dashboard widget loads `getProductItemRows` only when a sub-category budget exists
+- [x] dashboard card: spent / budget bar with a pace marker, "$X left", projected month end, status colour; per-sub-category rows only for sub-categories with a budget; nothing new when no budget is set
+- [x] `/insights`: dashed budget line on the month chart, over-budget months marked; sub-category bars show the monthly budget marker when the range is a single month
+- [x] write tests: pace on day 1, mid-month, last day, Auckland day boundary, over budget, projection with zero spend, months marked over budget
+- [x] run tests and `npm run lint` - must pass before task 11
 
 ### Task 11: Health checks
 

@@ -4,6 +4,7 @@ import { PriceChanges } from "@/components/insights/price-changes"
 import { RangePicker } from "@/components/insights/range-picker"
 import { formatUsd, usageInRange } from "@/lib/ai-usage/summary"
 import { getCurrentUser } from "@/lib/auth"
+import { BUDGET_SUB_CATEGORIES, budgetByMonth, parseBudget } from "@/lib/budget/budget"
 import { foldStores, insightsHref, monthLabel } from "@/lib/insights/format"
 import {
   aucklandMonth,
@@ -78,6 +79,13 @@ export default async function InsightsPage({
   const stores = foldStores(spendByStore(scoped, currency), STORE_LIMIT)
   const changes = priceChanges(inMonthRange(rows, range), currency)
   const aiCost = usageInRange(aiUsage, range)
+  const budget = parseBudget(settings)
+  // a sub-category budget is per month, so its marker only means something when one month is shown
+  const subCategoryBudgets = range.from && range.from === range.to ? budget.bySubCategory : {}
+  const unspent = BUDGET_SUB_CATEGORIES.flatMap((subCategory) => {
+    const cents = subCategoryBudgets[subCategory]
+    return cents && !subCategories.some((entry) => entry.subCategory === subCategory) ? [{ subCategory, cents }] : []
+  })
 
   return (
     <>
@@ -123,19 +131,32 @@ export default async function InsightsPage({
             )}
 
             <Section title="Spend per month">
-              <MonthChart months={byMonth.months} currency={currency} currentMonth={aucklandMonth(new Date())} />
+              <MonthChart
+                months={budgetByMonth(byMonth.months, budget)}
+                currency={currency}
+                currentMonth={aucklandMonth(new Date())}
+              />
             </Section>
 
             <div className="grid gap-6 xl:grid-cols-2">
               <Section title="By sub-category">
                 <BarList
                   currency={currency}
-                  rows={subCategories.map((entry) => ({
-                    key: entry.subCategory,
-                    label: entry.subCategory,
-                    cents: entry.cents,
-                    muted: entry.subCategory === NOT_ITEMISED,
-                  }))}
+                  rows={[
+                    ...subCategories.map((entry) => ({
+                      key: entry.subCategory,
+                      label: entry.subCategory,
+                      cents: entry.cents,
+                      muted: entry.subCategory === NOT_ITEMISED,
+                      budget: entry.subCategory === NOT_ITEMISED ? undefined : subCategoryBudgets[entry.subCategory],
+                    })),
+                    ...unspent.map(({ subCategory, cents }) => ({
+                      key: subCategory,
+                      label: subCategory,
+                      cents: 0,
+                      budget: cents,
+                    })),
+                  ]}
                 />
                 <p className="text-xs text-muted-foreground">
                   &quot;{NOT_ITEMISED}&quot; is each receipt&apos;s total minus its line items, so the bars add up to

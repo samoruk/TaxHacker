@@ -1,3 +1,12 @@
+import { aucklandDay } from "@/lib/duplicates/match"
+import {
+  aucklandMonth,
+  inMonthRange,
+  MonthSpend,
+  SpendItem,
+  spendBySubCategory,
+  SpendTransaction,
+} from "@/lib/insights/spend"
 import { SUB_CATEGORIES, SubCategory } from "@/lib/items/sub-categories"
 
 export const BUDGET_MONTHLY_SETTING = "budget_monthly"
@@ -119,4 +128,89 @@ export function budgetFromForm(entries: Iterable<[string, unknown]>): BudgetForm
 
   if (Object.keys(errors).length) return { success: false, errors, values }
   return { success: true, data: budget }
+}
+
+export type PaceStatus = "under" | "on-pace" | "over-pace" | "over"
+
+export type MonthPace = {
+  spent: number
+  budget: number
+  left: number
+  fractionOfMonth: number
+  expectedByToday: number
+  projectedMonthEnd: number
+  status: PaceStatus
+}
+
+export type SubCategoryPace = MonthPace & { subCategory: SubCategory }
+
+export type BudgetMonth = MonthSpend & { budget: number | null; overBudget: boolean }
+
+// below this share of the expected spend so far the month counts as under pace rather than on it
+const ON_PACE_FROM = 0.9
+
+function daysInMonth(month: string): number {
+  const [year, index] = month.split("-").map(Number)
+  return new Date(Date.UTC(year, index, 0)).getUTCDate()
+}
+
+// today counts as a whole day, so day 1 already expects a day's share and the last day expects the full budget
+export function monthPace(spentCents: number, budgetCents: number, today: Date): MonthPace {
+  const day = aucklandDay(today)
+  const fractionOfMonth = Number(day.slice(8, 10)) / daysInMonth(day.slice(0, 7))
+  const expectedByToday = Math.round(budgetCents * fractionOfMonth)
+  const status: PaceStatus =
+    spentCents > budgetCents
+      ? "over"
+      : spentCents > expectedByToday
+        ? "over-pace"
+        : spentCents >= expectedByToday * ON_PACE_FROM
+          ? "on-pace"
+          : "under"
+  return {
+    spent: spentCents,
+    budget: budgetCents,
+    left: budgetCents - spentCents,
+    fractionOfMonth,
+    expectedByToday,
+    projectedMonthEnd: Math.round(spentCents / fractionOfMonth),
+    status,
+  }
+}
+
+// sub-category spend comes from the same buckets as /insights, limited to the current Auckland month
+export function subCategoryPaces(
+  transactions: SpendTransaction[],
+  items: SpendItem[],
+  currency: string,
+  budget: Budget,
+  today: Date
+): SubCategoryPace[] {
+  const budgeted = BUDGET_SUB_CATEGORIES.flatMap((subCategory) => {
+    const cents = budget.bySubCategory[subCategory]
+    return isPositiveCents(cents) ? [{ subCategory, cents }] : []
+  })
+  if (!budgeted.length) return []
+  const month = aucklandMonth(today)
+  const spend = spendBySubCategory(inMonthRange(transactions, { from: month, to: month }), items, currency)
+  return budgeted.map(({ subCategory, cents }) => ({
+    subCategory,
+    ...monthPace(spend.find((entry) => entry.subCategory === subCategory)?.cents ?? 0, cents, today),
+  }))
+}
+
+export function budgetByMonth(months: MonthSpend[], budget: Budget): BudgetMonth[] {
+  const monthly = isPositiveCents(budget.monthly) ? budget.monthly : null
+  return months.map((month) => ({ ...month, budget: monthly, overBudget: monthly !== null && month.cents > monthly }))
+}
+
+export function hasSubCategoryBudget(budget: Budget): boolean {
+  return BUDGET_SUB_CATEGORIES.some((subCategory) => isPositiveCents(budget.bySubCategory[subCategory]))
+}
+
+export const PACE_LABELS: Record<PaceStatus, string> = {
+  under: "Under pace",
+  "on-pace": "On pace",
+  "over-pace": "Ahead of pace",
+  over: "Over budget",
 }

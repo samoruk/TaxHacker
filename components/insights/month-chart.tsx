@@ -1,5 +1,5 @@
+import { BudgetMonth } from "@/lib/budget/budget"
 import { axisMonths, axisTicks, formatAxisMoney, monthLabel } from "@/lib/insights/format"
-import { MonthSpend } from "@/lib/insights/spend"
 import { formatMoney } from "@/lib/items/aggregate"
 import { cn } from "@/lib/utils"
 
@@ -16,16 +16,23 @@ function columnPath(x: number, top: number, base: number): string {
   return `M${x},${base}V${top + r}A${r},${r} 0 0 1 ${x + r},${top}H${x + BAR - r}A${r},${r} 0 0 1 ${x + BAR},${top + r}V${base}Z`
 }
 
+function versusBudget(month: BudgetMonth, currency: string): string {
+  if (month.budget === null) return ""
+  const diff = month.cents - month.budget
+  return diff > 0 ? `${formatMoney(diff, currency)} over` : `${formatMoney(-diff, currency)} under`
+}
+
 export function MonthChart({
   months,
   currency,
   currentMonth,
 }: {
-  months: MonthSpend[]
+  months: BudgetMonth[]
   currency: string
   currentMonth: string
 }): React.ReactElement {
-  const ticks = axisTicks(Math.max(0, ...months.map((month) => month.cents)))
+  const budget = months[0]?.budget ?? null
+  const ticks = axisTicks(Math.max(0, budget ?? 0, ...months.map((month) => month.cents)))
   const top = ticks[ticks.length - 1] || 1
   const base = TOP + PLOT_HEIGHT
   const width = AXIS_WIDTH + months.length * SLOT + 8
@@ -46,7 +53,7 @@ export function MonthChart({
           viewBox={`0 0 ${width} ${height}`}
           className="shrink-0 text-[11px]"
           role="img"
-          aria-label={`Monthly spend, ${monthLabel(months[0].month)} to ${monthLabel(months[months.length - 1].month)}`}
+          aria-label={`Monthly spend, ${monthLabel(months[0].month)} to ${monthLabel(months[months.length - 1].month)}${budget !== null ? `, budget ${formatMoney(budget, currency)} a month` : ""}`}
         >
           {ticks.map((tick) => (
             <g key={tick}>
@@ -65,7 +72,8 @@ export function MonthChart({
           {months.map((month, index) => {
             const x = AXIS_WIDTH + index * SLOT + (SLOT - BAR) / 2
             const partial = month.month === currentMonth
-            const title = `${monthLabel(month.month)}${partial ? " (so far)" : ""}: ${formatMoney(month.cents, currency)}, ${month.receipts} receipt${month.receipts === 1 ? "" : "s"}`
+            const vs = versusBudget(month, currency)
+            const title = `${monthLabel(month.month)}${partial ? " (so far)" : ""}: ${formatMoney(month.cents, currency)}, ${month.receipts} receipt${month.receipts === 1 ? "" : "s"}${vs ? `, ${vs} budget` : ""}`
             return (
               <g key={month.month} tabIndex={0} aria-label={title} className="group outline-none">
                 <title>{title}</title>
@@ -74,7 +82,8 @@ export function MonthChart({
                   <path
                     d={columnPath(x, y(month.cents), base)}
                     className={cn(
-                      "fill-chart-2 transition-opacity group-hover:opacity-75 group-focus-visible:opacity-75",
+                      "transition-opacity group-hover:opacity-75 group-focus-visible:opacity-75",
+                      month.overBudget ? "fill-red-500" : "fill-chart-2",
                       partial && "opacity-50 group-hover:opacity-40 group-focus-visible:opacity-40"
                     )}
                   />
@@ -101,11 +110,40 @@ export function MonthChart({
             )
           })}
           <line x1={AXIS_WIDTH} x2={width} y1={base} y2={base} className="stroke-muted-foreground/40" strokeWidth={1} />
+          {budget !== null && (
+            <line
+              x1={AXIS_WIDTH}
+              x2={width}
+              y1={y(budget)}
+              y2={y(budget)}
+              className="pointer-events-none stroke-foreground"
+              strokeWidth={1.5}
+              strokeDasharray="5 4"
+            />
+          )}
         </svg>
       </div>
       <figcaption className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span>
-          {months.some((month) => month.month === currentMonth) ? "The lighter column is this month so far." : ""}
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          {budget !== null && (
+            <span className="flex items-center gap-1.5">
+              <svg width={18} height={6} aria-hidden="true">
+                <line
+                  x1={0}
+                  x2={18}
+                  y1={3}
+                  y2={3}
+                  className="stroke-foreground"
+                  strokeWidth={1.5}
+                  strokeDasharray="5 4"
+                />
+              </svg>
+              Budget {formatMoney(budget, currency)} a month; columns above it are red
+            </span>
+          )}
+          {months.some((month) => month.month === currentMonth) && (
+            <span>The lighter column is this month so far.</span>
+          )}
         </span>
         <details className="w-full sm:w-auto">
           <summary className="cursor-pointer">Show as table</summary>
@@ -114,7 +152,8 @@ export function MonthChart({
               <tr>
                 <th className="py-1 pr-4 text-left font-normal">Month</th>
                 <th className="py-1 pr-4 text-right font-normal">Spend</th>
-                <th className="py-1 text-right font-normal">Receipts</th>
+                <th className={cn("py-1 text-right font-normal", budget !== null && "pr-4")}>Receipts</th>
+                {budget !== null && <th className="py-1 text-right font-normal">Budget</th>}
               </tr>
             </thead>
             <tbody>
@@ -122,7 +161,12 @@ export function MonthChart({
                 <tr key={month.month} className="border-t">
                   <td className="py-1 pr-4">{monthLabel(month.month)}</td>
                   <td className="py-1 pr-4 text-right">{formatMoney(month.cents, currency)}</td>
-                  <td className="py-1 text-right">{month.receipts}</td>
+                  <td className={cn("py-1 text-right", budget !== null && "pr-4")}>{month.receipts}</td>
+                  {budget !== null && (
+                    <td className={cn("py-1 text-right", month.overBudget && "text-red-600 dark:text-red-400")}>
+                      {versusBudget(month, currency)}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

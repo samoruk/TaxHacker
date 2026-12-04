@@ -5,6 +5,7 @@ import DashboardUnsortedWidget from "@/components/dashboard/unsorted-widget"
 import { WelcomeWidget } from "@/components/dashboard/welcome-widget"
 import { Separator } from "@/components/ui/separator"
 import { getCurrentUser } from "@/lib/auth"
+import { parseBudget } from "@/lib/budget/budget"
 import config from "@/lib/config"
 import { getUnsortedFiles } from "@/models/files"
 import { getSettings } from "@/models/settings"
@@ -29,7 +30,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
         <DashboardUnsortedWidget files={unsortedFiles} />
 
-        <MonthSpendWidget userId={user.id} currency={settings.default_currency ?? ""} />
+        <MonthSpendWidget userId={user.id} currency={settings.default_currency ?? ""} budget={parseBudget(settings)} />
       </div>
 
       {settings.is_welcome_message_hidden !== "true" && <WelcomeWidget />}
