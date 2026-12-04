@@ -226,14 +226,14 @@
 - [x] ➕ (MINOR) key docs: say keys match the app except for characters whose casing differs between the
       Python and Node Unicode versions (no exact-parity promise); default currency trimmed with the same JS
       `trim()` set the views use; test a BOM/nbsp-padded currency
-- [ ] `argparse`: `--host`, `--out`, `--max-age-minutes`
-- [ ] print the summary (path, host, `taken_at`, commit, currency, rows per table, first and last `day`)
-- [ ] `--max-age-minutes`: skip the fetch when the existing snapshot is from the same host and younger, still
+- [x] `argparse`: `--host`, `--out`, `--max-age-minutes`
+- [x] print the summary (path, host, `taken_at`, commit, currency, rows per table, first and last `day`)
+- [x] `--max-age-minutes`: skip the fetch when the existing snapshot is from the same host and younger, still
       printing its summary; an unreadable file or another host counts as stale
-- [ ] exit 1 with a one-line error on any failure
-- [ ] write tests: fresh same-host file skips the fetch (fetch faked); stale, other-host and unreadable files
+- [x] exit 1 with a one-line error on any failure
+- [x] write tests: fresh same-host file skips the fetch (fetch faked); stale, other-host and unreadable files
       fetch; fetch failure exits 1 and keeps the old file
-- [ ] run tests - must pass before task 5
+- [x] run tests - must pass before task 5
 
 ### Task 5: spend-analysis project skill
 

@@ -1,18 +1,23 @@
+import argparse
 import base64
 import json
+import math
 import os
 import shutil
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import unicodedata
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from subcategories import JS_WHITESPACE_CHARS, collapse_whitespace, normalize_sub_category
 
 DEFAULT_HOST = "192.168.42.190"
+DEFAULT_OUT = Path(r"D:\backups\taxhacker\analysis\taxhacker.sqlite")
+TAKEN_AT_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 EXPORT_SQL = Path(__file__).with_name("export.sql")
 DB_CONTAINER = "taxhacker_postgres_1"
 HEREDOC = "TAXHACKER_EXPORT_SQL"
@@ -317,7 +322,7 @@ def write_snapshot(db: sqlite3.Connection, document: dict, host: str, taken_at: 
 def build(document: dict, out: Path, host: str, taken_at: str | None = None) -> Path:
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    taken_at = taken_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    taken_at = taken_at or datetime.now(timezone.utc).strftime(TAKEN_AT_FORMAT)
     # a unique name per run: a temp file left by a killed run neither blocks this one nor gets removed by it
     fd, temp_name = tempfile.mkstemp(prefix=f".{out.stem}-", suffix=".tmp", dir=out.parent)
     os.close(fd)
@@ -333,3 +338,90 @@ def build(document: dict, out: Path, host: str, taken_at: str | None = None) -> 
         temp.unlink(missing_ok=True)
         raise
     return out
+
+
+# read-only URI: checking a missing file must not create an empty database
+def read_summary(path: Path) -> dict:
+    with closing(sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True)) as db:
+        rows = db.execute(
+            "select taken_at, host, box_commit, currency, transactions, items, categories, projects from snapshot"
+        ).fetchall()
+        if len(rows) != 1:
+            raise SnapshotError(f"{path} holds {len(rows)} snapshot rows, expected 1")
+        first_day, last_day = db.execute("select min(day), max(day) from transactions").fetchone()
+    keys = ("taken_at", "host", "box_commit", "currency") + TABLES
+    return dict(zip(keys, rows[0])) | {"first_day": first_day, "last_day": last_day}
+
+
+def fresh_summary(path: Path, host: str, max_age_minutes: float, now: datetime) -> dict | None:
+    if not Path(path).is_file():
+        return None
+    try:
+        summary = read_summary(path)
+        taken_at = datetime.strptime(summary["taken_at"], TAKEN_AT_FORMAT).replace(tzinfo=timezone.utc)
+    except (sqlite3.Error, SnapshotError, OSError, TypeError, ValueError):
+        return None
+    # a snapshot from the future (clock change) is stale, not fresh forever
+    if summary["host"] != host or not timedelta(0) <= now - taken_at < timedelta(minutes=max_age_minutes):
+        return None
+    return summary
+
+
+def format_summary(path: Path, summary: dict, reused: bool) -> str:
+    rows = ", ".join(f"{table} {summary[table]}" for table in TABLES)
+    days = f"{summary['first_day']} to {summary['last_day']}" if summary["first_day"] else "none"
+    return (
+        f"{'reused' if reused else 'fetched'} {path}: host {summary['host']}, taken {summary['taken_at']}, "
+        f"box commit {summary['box_commit']}, currency {summary['currency'] or '?'}; {rows}; days {days}"
+    )
+
+
+def one_line(error: BaseException) -> str:
+    message = " ".join(str(error).split())
+    if isinstance(error, SnapshotError):
+        return message
+    return f"{type(error).__name__}: {message}" if message else type(error).__name__
+
+
+def minutes(value: str) -> float:
+    try:
+        number = float(value)
+    except ValueError:
+        number = math.nan
+    if not (math.isfinite(number) and number >= 0):
+        raise argparse.ArgumentTypeError(f"expected a number of minutes, 0 or more, got {value!r}")
+    return number
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="snapshot.py",
+        description="Copy the box's transactions and items, read-only, into a local SQLite file with analysis views.",
+    )
+    parser.add_argument("--host", default=DEFAULT_HOST, help=f"ssh host of the box (default {DEFAULT_HOST})")
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help=f"snapshot file (default {DEFAULT_OUT})")
+    parser.add_argument(
+        "--max-age-minutes",
+        type=minutes,
+        help="reuse the existing snapshot when it was taken from the same host less than this many minutes ago",
+    )
+    args = parser.parse_args(argv)
+    # every failure is one line on stderr and exit 1: callers quote it, a traceback would bury it
+    try:
+        if args.max_age_minutes is not None:
+            summary = fresh_summary(args.out, args.host, args.max_age_minutes, datetime.now(timezone.utc))
+            if summary:
+                print(format_summary(args.out, summary, reused=True))
+                return 0
+        out = build(fetch(args.host), args.out, args.host)
+        print(format_summary(out, read_summary(out), reused=False))
+        return 0
+    except (Exception, KeyboardInterrupt) as error:
+        print(f"snapshot failed: {one_line(error)}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="backslashreplace")
+    sys.exit(main())
