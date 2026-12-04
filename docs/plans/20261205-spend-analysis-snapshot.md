@@ -149,23 +149,23 @@
 - Create: `tools/analysis/fixtures/export.json`
 - Modify: `.gitignore`
 
-- [ ] write `export.sql` per Solution Overview and Technical Details: `begin read only`, the user gate, user
+- [x] write `export.sql` per Solution Overview and Technical Details: `begin read only`, the user gate, user
       scoping, `coalesce(json_agg(...), '[]'::json)`, `:'commit'`, `commit`
-- [ ] in `snapshot.py`, `box_script(sql)` (LF-only, `set -euo pipefail`, commit line, `podman exec -i` +
+- [x] in `snapshot.py`, `box_script(sql)` (LF-only, `set -euo pipefail`, commit line, `podman exec -i` +
       quoted heredoc, `-U postgres -d taxhacker`, `PGOPTIONS`), `box_command(script)` (base64 inside
       `bash -c 'eval ...'`), `ssh_binary()` (Windows OpenSSH when present) and `run_sql(host, sql)`
-- [ ] `parse_export(stdout_bytes)`: UTF-8 decode, `json.loads` of the whole output, required keys,
+- [x] `parse_export(stdout_bytes)`: UTF-8 decode, `json.loads` of the whole output, required keys,
       `users == 1`; errors never echo row data
-- [ ] create the invented fixture (two months, NZD plus one USD row, an income row, an undated row, a receipt
+- [x] create the invented fixture (two months, NZD plus one USD row, an income row, an undated row, a receipt
       with 3 items, items with g/ml/each packs, a negative discount item, a null-total item, an over-itemised
       receipt, a receipt without items, pre-list and unknown sub-categories, a non-ASCII merchant and product,
       an empty `projects` array)
-- [ ] add `__pycache__/` to `.gitignore`
-- [ ] write tests for the builders: no `\r` in the script, heredoc quoting, `-U postgres -d taxhacker`,
+- [x] add `__pycache__/` to `.gitignore`
+- [x] write tests for the builders: no `\r` in the script, heredoc quoting, `-U postgres -d taxhacker`,
       `PGOPTIONS` present, argv holds `-n`, `BatchMode=yes`, `ConnectTimeout=10`, `stdin=DEVNULL`, bytes stdout
-- [ ] write tests for parsing: success, non-ASCII round trip from bytes, empty array kept; errors for ssh exit
+- [x] write tests for parsing: success, non-ASCII round trip from bytes, empty array kept; errors for ssh exit
       code (stderr in message), garbage output, missing keys, `{"users": 2}`
-- [ ] run tests - must pass before task 2
+- [x] run tests - must pass before task 2
 
 ### Task 2: SQLite build with keys and atomic replace
 
