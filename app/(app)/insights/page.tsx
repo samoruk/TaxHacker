@@ -23,7 +23,6 @@ import { getSettings } from "@/models/settings"
 import { getSpendTransactions } from "@/models/stats"
 import { getProductItemRows } from "@/models/transaction-items"
 import { Metadata } from "next"
-import Link from "next/link"
 
 export const metadata: Metadata = {
   title: "Insights",
@@ -107,9 +106,9 @@ export default async function InsightsPage({
               No expenses between {monthLabel(range.from ?? allMonths[0])} and{" "}
               {monthLabel(range.to ?? allMonths[allMonths.length - 1])}.
             </p>
-            <Link href={insightsHref({ from: null, to: null })} className="text-sm underline">
+            <a href={insightsHref({ from: null, to: null })} className="text-sm underline">
               Show all months
-            </Link>
+            </a>
           </div>
         ) : (
           <>

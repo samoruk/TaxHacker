@@ -2,42 +2,51 @@
 
 import { Button, buttonVariants } from "@/components/ui/button"
 import { insightsHref, monthLabel, rangePresets, sameRange } from "@/lib/insights/format"
-import { MonthRange } from "@/lib/insights/spend"
+import type { MonthRange } from "@/lib/insights/spend"
 import { cn } from "@/lib/utils"
 import { Loader2 } from "lucide-react"
-import Link from "next/link"
-import { useRouter } from "next/navigation"
-import { useState, useTransition } from "react"
+import { useEffect, useState } from "react"
 
 const SELECT = "h-8 rounded-md border border-input bg-transparent px-2 text-sm shadow-sm"
 
-// a search-param change keeps the segment mounted, so loading.tsx never shows: the picker owns the pending state.
-// links and the GET form still work without client JS
+// plain document navigations on purpose: next 15.5's client router drops about one in three query-only
+// navigations (fetched, never committed), so neither <Link> nor router.push is used here
 export function RangePicker({ months, range }: { months: string[]; range: MonthRange }): React.ReactElement {
-  const router = useRouter()
-  const [isPending, startTransition] = useTransition()
   const [selected, setSelected] = useState<MonthRange>(range)
+  const [isPending, setIsPending] = useState(false)
   const [from, setFrom] = useState(range.from ?? months[0])
   const [to, setTo] = useState(range.to ?? months[months.length - 1])
   const newestFirst = [...months].reverse()
 
-  const go = (next: MonthRange) => {
+  // a back/forward restore from the bfcache brings back the pending state of the page that was left
+  useEffect(() => {
+    const reset = (event: PageTransitionEvent) => {
+      if (!event.persisted) return
+      setIsPending(false)
+      setSelected(range)
+      setFrom(range.from ?? months[0])
+      setTo(range.to ?? months[months.length - 1])
+    }
+    window.addEventListener("pageshow", reset)
+    return () => window.removeEventListener("pageshow", reset)
+  }, [range, months])
+
+  const start = (next: MonthRange) => {
     setSelected(next)
     setFrom(next.from ?? months[0])
     setTo(next.to ?? months[months.length - 1])
-    startTransition(() => router.push(insightsHref(next)))
+    setIsPending(true)
   }
 
   return (
     <div className="flex flex-wrap items-center gap-2" aria-busy={isPending}>
       {rangePresets(months).map((preset) => (
-        <Link
+        <a
           key={preset.label}
           href={insightsHref(preset.range)}
           onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
-            event.preventDefault()
-            go(preset.range)
+            start(preset.range)
           }}
           className={cn(
             buttonVariants({ variant: sameRange(preset.range, selected) ? "default" : "outline", size: "sm" }),
@@ -45,16 +54,13 @@ export function RangePicker({ months, range }: { months: string[]; range: MonthR
           )}
         >
           {preset.label}
-        </Link>
+        </a>
       ))}
       <form
         action="/insights"
         method="get"
         className="flex flex-wrap items-center gap-2"
-        onSubmit={(event) => {
-          event.preventDefault()
-          go(from <= to ? { from, to } : { from: to, to: from })
-        }}
+        onSubmit={() => start(from <= to ? { from, to } : { from: to, to: from })}
       >
         <select
           name="from"
