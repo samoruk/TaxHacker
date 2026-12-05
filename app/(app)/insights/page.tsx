@@ -63,11 +63,13 @@ export default async function InsightsPage({
 }): Promise<React.ReactElement> {
   const params = await searchParams
   const user = await getCurrentUser()
-  const settings = await getSettings(user.id)
+  const [settings, transactions, rows, aiUsage] = await Promise.all([
+    getSettings(user.id),
+    getSpendTransactions(user.id),
+    getProductItemRows(user.id),
+    getAiUsage(user.id),
+  ])
   const currency = settings.default_currency ?? ""
-  const transactions = await getSpendTransactions(user.id)
-  const rows = await getProductItemRows(user.id)
-  const aiUsage = await getAiUsage(user.id)
 
   const allMonths = spendByMonth(transactions, currency).months.map((month) => month.month)
   const range = monthRange(params.from, params.to)
@@ -91,7 +93,7 @@ export default async function InsightsPage({
     <>
       <header className="flex flex-wrap items-center justify-between gap-4 mb-4">
         <h2 className="text-3xl font-bold tracking-tight">Insights</h2>
-        {allMonths.length > 0 && <RangePicker months={allMonths} range={range} />}
+        {allMonths.length > 0 && <RangePicker key={`${range.from}:${range.to}`} months={allMonths} range={range} />}
       </header>
 
       <main className="flex flex-col gap-6">
