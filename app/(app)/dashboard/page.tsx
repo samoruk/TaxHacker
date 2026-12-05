@@ -17,7 +17,11 @@ export const metadata: Metadata = {
   description: config.app.description,
 }
 
-export default async function Dashboard({ searchParams }: { searchParams: Promise<TransactionFilters> }) {
+export default async function Dashboard({
+  searchParams,
+}: {
+  searchParams: Promise<TransactionFilters & { period?: string }>
+}) {
   const filters = await searchParams
   const user = await getCurrentUser()
   const unsortedFiles = await getUnsortedFiles(user.id)

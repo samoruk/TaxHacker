@@ -2,19 +2,24 @@ import { FiltersWidget } from "@/components/dashboard/filters-widget"
 import { ProjectsWidget } from "@/components/dashboard/projects-widget"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { getCurrentUser } from "@/lib/auth"
+import { dashboardRange } from "@/lib/dates/dashboard-range"
 import { formatCurrency } from "@/lib/utils"
 import { getProjects } from "@/models/projects"
 import { getDashboardStats, getProjectStats } from "@/models/stats"
 import { TransactionFilters } from "@/models/transactions"
 import { ArrowDown, ArrowUp, BicepsFlexed } from "lucide-react"
 
-export async function StatsWidget({ filters }: { filters: TransactionFilters }) {
+export async function StatsWidget({ filters }: { filters: TransactionFilters & { period?: string } }) {
   const user = await getCurrentUser()
+  const range = dashboardRange(filters, new Date())
+  const rangeFilters: TransactionFilters = { dateFrom: range.dateFrom, dateTo: range.dateTo }
   const projects = await getProjects(user.id)
-  const stats = await getDashboardStats(user.id, filters)
+  const stats = await getDashboardStats(user.id, rangeFilters)
   const statsPerProject = Object.fromEntries(
     await Promise.all(
-      projects.map((project) => getProjectStats(user.id, project.code, filters).then((stats) => [project.code, stats]))
+      projects.map((project) =>
+        getProjectStats(user.id, project.code, rangeFilters).then((stats) => [project.code, stats])
+      )
     )
   )
 
@@ -23,7 +28,10 @@ export async function StatsWidget({ filters }: { filters: TransactionFilters }) 
       <div className="flex items-center justify-between">
         <h2 className="text-2xl font-bold">Overview</h2>
 
-        <FiltersWidget defaultFilters={filters} defaultRange="last-12-months" />
+        <FiltersWidget
+          defaultDate={range.preset === "custom" ? { from: range.dateFrom, to: range.dateTo } : undefined}
+          defaultRange={range.preset}
+        />
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
