@@ -84,7 +84,7 @@ export async function MonthSpendWidget({
     : []
 
   return (
-    <Card className="w-full h-full sm:max-w-xs">
+    <Card className="w-full sm:max-w-xs">
       <CardHeader className="pb-2">
         <CardTitle>
           <Link href="/insights">{monthLabel(current.month)} so far &rarr;</Link>

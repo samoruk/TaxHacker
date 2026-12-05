@@ -7,7 +7,7 @@ import Link from "next/link"
 
 export default function DashboardUnsortedWidget({ files }: { files: FileWithoutAnalysis[] }) {
   return (
-    <Card className="w-full h-full sm:max-w-xs bg-accent">
+    <Card className="w-full sm:max-w-xs bg-accent">
       <CardHeader>
         <CardTitle>
           <Link href="/unsorted">
